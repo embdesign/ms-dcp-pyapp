@@ -13,6 +13,7 @@ from dcpstudio.gui.presentation import (
     write_result_html,
 )
 from dcpstudio.model import DcpBlock, DeviceIdentity, GetResult, WriteResult
+from dcpstudio.presence import PresenceRecord, PresenceState
 
 TS = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 
@@ -205,6 +206,23 @@ def test_device_summary_shows_dns_and_dhcp_control():
     assert "Use DHCP for address resolution" in html
 
 
+def test_device_summary_puts_presence_first_when_given():
+    html = device_summary_html(
+        _device(),
+        presence=PresenceRecord(
+            PresenceState.ABSENT, silent_passes=2, last_seen=TS
+        ),
+    )
+    assert "Presence" in html
+    assert "Not in the last 2 Identify scans" in html
+    # Presence is the first row: an operator checks reachability before identity.
+    assert html.index("Presence") < html.index("MAC address")
+
+
+def test_device_summary_has_no_presence_row_without_a_record():
+    assert "Presence" not in device_summary_html(_device())
+
+
 def test_report_preview_counts_and_escapes():
     html = report_preview_html(
         interface_name="eth<0>",
@@ -222,6 +240,26 @@ def test_report_preview_counts_and_escapes():
     assert "passed 4, failed 0, skipped 1, inconclusive 2" in html
     assert "02:00:00:00:00:11" in html
     assert "Sensitive data" in html
+
+
+def test_report_preview_marks_devices_that_no_longer_answer():
+    html = report_preview_html(
+        interface_name="if0",
+        capture_total=0,
+        devices=[_device()],
+        get_count=0,
+        write_count=0,
+        status_counts={},
+        limitations=[],
+        sensitive_warning="warn",
+        presence={
+            ("if0", "02:00:00:00:00:11"): PresenceRecord(
+                PresenceState.ABSENT, silent_passes=2, last_seen=TS
+            )
+        },
+    )
+    assert "<th>Presence</th>" in html
+    assert "absent in 2 scans" in html
 
 
 def test_report_preview_handles_no_devices_and_no_interface():

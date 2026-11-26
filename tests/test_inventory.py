@@ -14,6 +14,7 @@ from dcpstudio.inventory import (
     parse_plan_csv,
 )
 from dcpstudio.model import DeviceIdentity
+from dcpstudio.presence import PresenceRecord, PresenceState
 
 NOW = datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC)
 
@@ -95,8 +96,31 @@ def test_inventory_csv_roundtrips_through_csv_reader():
         "device_instance",
         "interface_id",
         "last_seen_utc",
+        "presence",
     ]
     assert [row["mac"] for row in rows] == [d.mac for d in DEVICES]
+    # Without a presence mapping every exported row was observed by that pass.
+    assert {row["presence"] for row in rows} == {"observed"}
+
+
+def test_inventory_csv_marks_devices_the_last_scans_no_longer_report():
+    presence = {
+        (DEVICES[0].interface_id, DEVICES[0].mac.lower()): PresenceRecord(
+            PresenceState.OBSERVED, last_seen=NOW
+        ),
+        (DEVICES[1].interface_id, DEVICES[1].mac.lower()): PresenceRecord(
+            PresenceState.ABSENT, silent_passes=2, last_seen=NOW
+        ),
+        (DEVICES[2].interface_id, DEVICES[2].mac.lower()): PresenceRecord(
+            PresenceState.MISSED, silent_passes=1, last_seen=NOW
+        ),
+    }
+    rows = inventory_rows(DEVICES, presence)
+    assert [row["presence"] for row in rows] == [
+        "observed",
+        "absent in 2 scans",
+        "not in last scan (1 of 2)",
+    ]
 
 
 def test_inventory_csv_keeps_the_header_when_nothing_was_found():
@@ -104,7 +128,7 @@ def test_inventory_csv_keeps_the_header_when_nothing_was_found():
     assert text.strip() == (
         "mac,name_of_station,ip_address,subnet_mask,gateway,vendor_id,device_id,"
         "vendor_name,role,dcp_options,alias,device_instance,interface_id,"
-        "last_seen_utc"
+        "last_seen_utc,presence"
     )
 
 

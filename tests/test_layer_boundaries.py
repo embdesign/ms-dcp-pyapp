@@ -37,6 +37,7 @@ PURE_MODULES = frozenset(
         "dcpstudio.interfaces",
         "dcpstudio.monitor",
         "dcpstudio.inventory",
+        "dcpstudio.presence",
     }
 )
 

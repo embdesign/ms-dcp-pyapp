@@ -26,11 +26,17 @@ from PySide6.QtWidgets import (
 
 from ...html_render import esc
 from ...model import DeviceIdentity, DiscoveryResult, GetResult, WriteResult, iso_utc
+from ...presence import PresenceState, presence_short_text
 from ...services.get import GET_PRESETS, GetConfig, choose_selectors, selector_name
 from ...utils import hexdump, pretty_json
-from ..presentation import device_summary_html, get_result_html
+from ..presentation import (
+    PRESENCE_ABSENT_COLOR,
+    PRESENCE_MISSED_COLOR,
+    device_summary_html,
+    get_result_html,
+)
 from ..workers import GetWorker, SignalWorker
-from .common import apply_mono_font, banner
+from .common import DEVICE_PRESENCE_COLUMN, apply_mono_font, banner
 from .common import display_addr_text as _display_addr
 from .common import table_item as _item
 
@@ -258,6 +264,7 @@ class DeviceTabMixin:
                 self.device_cache[key] = result.identity
             else:
                 existing.merge(result.identity, count_as_duplicate=False)
+            self.controller.record_observation(result.identity)
             self._populate_device_table()
         self.get_result_label.setText(self._get_result_html(result))
         if result.block_errors:
@@ -312,8 +319,22 @@ class DeviceTabMixin:
     def _get_result_html(self, result: GetResult) -> str:
         return get_result_html(result)
 
-    def _ingest_result(self, result: DiscoveryResult) -> None:
+    def _ingest_result(
+        self, result: DiscoveryResult, *, complete: bool = True
+    ) -> None:
+        """Merge a finished pass into the cache and record its presence evidence.
+
+        ``complete`` must be false for a unicast or filtered Identify: such a
+        pass proves that the devices it returned are reachable, but it cannot
+        say that any other device is gone.
+        """
         self.controller.ingest_devices(result.devices)
+        self.controller.record_scan(
+            result.devices,
+            outcome=result.outcome,
+            complete=complete,
+            finished_at=result.finished_at,
+        )
 
     def _devices_for_current_interface(self) -> list[DeviceIdentity]:
         if self.current_interface is None:
@@ -335,6 +356,7 @@ class DeviceTabMixin:
         for device in devices:
             row = self.device_table.rowCount()
             self.device_table.insertRow(row)
+            record = self.controller.presence_of(device)
             values = [
                 (device.mac, True),
                 (device.display_name, False),
@@ -357,13 +379,30 @@ class DeviceTabMixin:
                 (device.options_text, True),
                 (device.interface_id, False),
                 (iso_utc(device.last_seen) or "—", True),
+                (presence_short_text(record), False),
             ]
+            row_items = []
             for column, (text, mono) in enumerate(values):
-                self.device_table.setItem(
-                    row,
-                    column,
-                    _item(str(text), mono=mono, data=device if column == 0 else None),
+                item = _item(
+                    str(text), mono=mono, data=device if column == 0 else None
                 )
+                self.device_table.setItem(row, column, item)
+                row_items.append(item)
+            # The compact cell keeps the full sentence as its tooltip, so the
+            # narrow column never hides what the symbol means.
+            presence_item = row_items[DEVICE_PRESENCE_COLUMN]
+            if record is not None:
+                presence_item.setToolTip(record.detail())
+            # A device that the completed scans no longer report is marked, never
+            # hidden: the table is an observation log. ``absent`` mutes the whole
+            # row; ``missed`` highlights only the presence cell, because one lost
+            # frame is not an alarm.
+            if record is not None and record.state is PresenceState.ABSENT:
+                absent_brush = QBrush(QColor(PRESENCE_ABSENT_COLOR))
+                for item in row_items:
+                    item.setForeground(absent_brush)
+            elif record is not None and record.state is PresenceState.MISSED:
+                presence_item.setForeground(QBrush(QColor(PRESENCE_MISSED_COLOR)))
         self.device_table.setSortingEnabled(True)
         if devices:
             target_row = 0
@@ -385,6 +424,50 @@ class DeviceTabMixin:
         self._apply_device_filter()
 
     # ----------------------------------------------------------- device view
+    def _refresh_presence_cells(self) -> None:
+        """Update the presence column in place, without rebuilding the table.
+
+        The monitor changes presence continuously; a full repopulate on every
+        cycle would move the selection under the operator's cursor. Sorting is
+        suspended while the cell texts change so rows do not jump mid-loop.
+        """
+        self.device_table.setSortingEnabled(False)
+        try:
+            for row in range(self.device_table.rowCount()):
+                mac_item = self.device_table.item(row, 0)
+                device = (
+                    mac_item.data(Qt.ItemDataRole.UserRole) if mac_item else None
+                )
+                if not isinstance(device, DeviceIdentity):
+                    continue
+                record = self.controller.presence_of(device)
+                presence_item = self.device_table.item(row, DEVICE_PRESENCE_COLUMN)
+                if presence_item is not None:
+                    presence_item.setText(presence_short_text(record))
+                    presence_item.setToolTip(
+                        record.detail() if record is not None else ""
+                    )
+                if record is not None and record.state is PresenceState.ABSENT:
+                    brush = QBrush(QColor(PRESENCE_ABSENT_COLOR))
+                    for column in range(self.device_table.columnCount()):
+                        item = self.device_table.item(row, column)
+                        if item is not None:
+                            item.setForeground(brush)
+                    continue
+                for column in range(self.device_table.columnCount()):
+                    item = self.device_table.item(row, column)
+                    if item is not None:
+                        item.setForeground(QBrush())
+                if (
+                    record is not None
+                    and record.state is PresenceState.MISSED
+                    and presence_item is not None
+                ):
+                    presence_item.setForeground(QBrush(QColor(PRESENCE_MISSED_COLOR)))
+        finally:
+            self.device_table.setSortingEnabled(True)
+        self._apply_device_filter()
+
     def _on_device_selected(self) -> None:
         row = self.device_table.currentRow()
         if row < 0:
@@ -465,7 +548,11 @@ class DeviceTabMixin:
             f"{device.display_name} · {device.mac}"
             + (f" · {device.ip_text}" if device.ip_text != "<not set>" else "")
         )
-        self.detail_summary.setHtml(device_summary_html(device))
+        self.detail_summary.setHtml(
+            device_summary_html(
+                device, presence=self.controller.presence_of(device)
+            )
+        )
 
         self.block_tree.clear()
         for block in device.blocks:

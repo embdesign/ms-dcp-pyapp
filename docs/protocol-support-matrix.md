@@ -26,10 +26,11 @@ Legend:
 | Identify-All | ✅ | ✅ | ✅ | ✅ | One request per user action; timeout + ResponseDelayFactor |
 | Unicast Identify | ✅ | ✅ | ✅ | ✅ | Same PDU to selected MAC; device support varies |
 | Identify filters (NameOfStation, alias, vendor, device ID, role, MAC) | ✅ | ✅ | ✅ | ✅ | Filter blocks `02/02`, `02/06`, `02/01`, `02/03`, `02/04`, `01/01` carry the value directly (no BlockInfo/Qualifier); every condition must match. The NameOfStation filter is also the read-only revalidation fallback for a target that ignores unicast Identify (response MAC must still match) |
-| Repeated Identify monitoring | ✅ | ✅ | ✅ | ✅ | `MonitorService` repeats one ordinary Identify per configured interval (≥ 1 s, still rate-limited) and diffs NameOfStation, IP, role, IDs, alias, instance and options; read-only and user-started |
+| Repeated Identify monitoring | ✅ | ✅ | ✅ | ✅ | `MonitorService` repeats one ordinary Identify per configured interval (≥ 1 s, still rate-limited) and diffs NameOfStation, IP, role, IDs, alias, instance and options; read-only and user-started. Each cycle is a complete scan for presence, so a device that consecutive cycles no longer report is marked `absent` in the device table instead of disappearing silently |
 | Hello | — | ✅ | — | 🟡 | Decoded passively; not emitted |
 | Passive DCP capture | — | ✅ | — | ✅ | All four DCP FrameIDs |
 | Dedupe by (interface, MAC) | — | — | — | ✅ | Partial responses merged |
+| Device presence across scans | — | — | — | ✅ | `presence.py` keeps the observation log and derives `observed` / `not in last scan` / `absent in N scans` from the completed passes. Only a complete Identify-All pass may mark silence; a unicast Identify, an Identify filter, a Get or a Signal only confirms presence, and a cancelled/errored/zero-response pass makes no statement. Nothing is deleted automatically and no frame is sent |
 | Unknown blocks | — | ✅ | — | ✅ | Preserved, marked unknown, never guessed |
 | Truncated/malformed blocks | — | ✅ | — | ✅ | Warnings, bounded loops, never raises |
 
@@ -117,7 +118,7 @@ acknowledgement is not proof of completion.
 | PCAP roundtrip | ✅ | Offline |
 | Station-name/IP validation | ✅ | Offline |
 | Set/Reset tests | ✅ | Part of the device validation and full validation suites; a declared device under test, one frame per operation, read-back and a bounded polling post-check after a reset |
-| Inventory export and plan comparison | ✅ | `dcp-cli inventory --csv` and the Discovery tab write an as-found CSV (MAC, name, IP suite, IDs, role, options, interface, last seen); `--plan` / **Compare plan (CSV)…** compares it by MAC or exact NameOfStation and reports missing, unexpected, ambiguous and field mismatches. Read-only |
+| Inventory export and plan comparison | ✅ | `dcp-cli inventory --csv` and the Discovery tab write an as-found CSV (MAC, name, IP suite, IDs, role, options, interface, last seen, presence); `--plan` / **Compare plan (CSV)…** compares the devices of the **last completed Identify scan** by MAC or exact NameOfStation and reports missing, unexpected, ambiguous and field mismatches — a device still listed in the observation log but no longer answering is reported as missing. Read-only |
 | Device-table search and uncommissioned filter | ✅ | Client-side only; the wire-level NameOfStation filter is separate |
 | Grouped test catalogue and read-only suites | ✅ | Categories from `TEST_GROUPS`; the device read-only and tool self-test suites never contain a state-changing test |
 

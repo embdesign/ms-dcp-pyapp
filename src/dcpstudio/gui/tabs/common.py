@@ -31,7 +31,13 @@ DEVICE_COLUMNS = (
     "DCP options",
     "Interface",
     "Last seen (UTC)",
+    "Presence",
 )
+
+# Column indices derived from the header order, so a layout change cannot
+# silently point the presence highlight or the default sort at another cell.
+DEVICE_PRESENCE_COLUMN = DEVICE_COLUMNS.index("Presence")
+DEVICE_LAST_SEEN_COLUMN = DEVICE_COLUMNS.index("Last seen (UTC)")
 
 PACKET_COLUMNS = (
     "Time (UTC)",

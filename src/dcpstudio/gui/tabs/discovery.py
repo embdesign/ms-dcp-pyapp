@@ -37,15 +37,21 @@ from ...inventory import (
     parse_plan_csv,
 )
 from ...model import DeviceIdentity, DiscoveryResult
+from ...presence import PresenceState, state_counts
 from ...services.discovery import DiscoveryConfig, IdentifyFilter
 from ...transport.interfaces import enumerate_interfaces
 from ...validation import validate_station_name
 from ..workers import DiscoveryWorker
-from .common import DEVICE_COLUMNS, banner
+from .common import DEVICE_COLUMNS, DEVICE_LAST_SEEN_COLUMN, banner
 from .common import table_item as _item
 
 
 class DiscoveryTabMixin:
+    # True while the last started Identify pass was a complete Identify-All on
+    # the selected NIC (no unicast MAC, no filter). Only such a pass may say
+    # that a device did not answer; a targeted pass can only confirm presence.
+    _discovery_scope_complete = True
+
     def _build_discovery_tab(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
@@ -257,7 +263,8 @@ class DiscoveryTabMixin:
         self.uncommissioned_check.toggled.connect(self._apply_device_filter)
         self.export_inventory_button = QPushButton("Export inventory (CSV)…")
         self.export_inventory_button.setToolTip(
-            "Write one CSV row per discovered device (as found)."
+            "Write one CSV row per discovered device (as found), with its "
+            "presence in the latest Identify scans."
         )
         self.export_inventory_button.clicked.connect(self._export_inventory)
         self.compare_plan_button = QPushButton("Compare plan (CSV)…")
@@ -276,12 +283,16 @@ class DiscoveryTabMixin:
         self.device_table.setSortingEnabled(True)
         # Default view: most recent observation first, as the cache is ordered.
         self.device_table.horizontalHeader().setSortIndicator(
-            10, Qt.SortOrder.DescendingOrder
+            DEVICE_LAST_SEEN_COLUMN, Qt.SortOrder.DescendingOrder
         )
         self.device_table.horizontalHeader().setSectionResizeMode(
             QHeaderView.ResizeMode.Interactive
         )
-        for index, width in enumerate((140, 170, 120, 120, 120, 90, 90, 150, 190, 150, 190)):
+        # The trailing presence column is deliberately narrow: its cell text is
+        # the compact ``✓`` / ``missed 1/2`` / ``absent 2`` form.
+        for index, width in enumerate(
+            (140, 170, 120, 120, 120, 90, 90, 150, 190, 150, 190, 90)
+        ):
             self.device_table.setColumnWidth(index, width)
         self.device_table.itemSelectionChanged.connect(self._on_device_selected)
         self.device_table.doubleClicked.connect(
@@ -580,6 +591,10 @@ class DiscoveryTabMixin:
             identify_filter=identify_filter,
         )
         self.discovery_cancel = threading.Event()
+        # Only a complete Identify-All pass may mark a device as not answering.
+        self._discovery_scope_complete = (
+            unicast_mac is None and identify_filter is None and filter_name is None
+        )
         worker = DiscoveryWorker(self.controller, cfg, self.discovery_cancel, parent=self)
         worker.finished_ok.connect(self._on_discovery_finished)
         worker.failed.connect(self._on_discovery_failed)
@@ -641,7 +656,7 @@ class DiscoveryTabMixin:
         self.discovery_runs.append(result)
         if len(self.discovery_runs) > 50:
             self.discovery_runs = self.discovery_runs[-50:]
-        self._ingest_result(result)
+        self._ingest_result(result, complete=self._discovery_scope_complete)
         self._populate_device_table()
         self._append_transaction_rows(result.transactions)
         self.discovery_summary_label.setText(
@@ -695,12 +710,40 @@ class DiscoveryTabMixin:
             if show:
                 visible += 1
         total = self.device_table.rowCount()
-        latest = len(self.latest_discovery.devices) if self.latest_discovery else 0
-        self.device_count_label.setText(
-            f"{visible} of {total} shown · {latest} in latest run"
-        )
+        scan = self.controller.last_scan_devices
+        missing = 0
+        if self.current_interface is not None:
+            counts = state_counts(
+                self.controller.presence, interface_id=self.current_interface.id
+            )
+            missing = counts[PresenceState.MISSED] + counts[PresenceState.ABSENT]
+        parts = [f"{visible} of {total} shown"]
+        if scan is not None:
+            parts.append(f"{len(scan)} in last scan")
+        if missing:
+            parts.append(f"{missing} not in last scan")
+        self.device_count_label.setText(" · ".join(parts))
 
     # ------------------------------------------------- inventory and planning
+    def _presence_note(self) -> str:
+        """Name the devices the completed scans no longer report, if any.
+
+        The device table and an exported inventory are observation logs, so a
+        departed device stays listed; this sentence keeps the operator from
+        reading such a row as a present station.
+        """
+        if self.current_interface is None:
+            return ""
+        counts = state_counts(
+            self.controller.presence, interface_id=self.current_interface.id
+        )
+        parts: list[str] = []
+        if counts[PresenceState.ABSENT]:
+            parts.append(f"{counts[PresenceState.ABSENT]} absent from the last scans")
+        if counts[PresenceState.MISSED]:
+            parts.append(f"{counts[PresenceState.MISSED]} not in the last scan")
+        return "; ".join(parts)
+
     def _export_inventory(self) -> None:
         devices = self._devices_for_current_interface()
         if not devices:
@@ -722,7 +765,9 @@ class DiscoveryTabMixin:
         if not path:
             return
         try:
-            Path(path).write_text(inventory_csv(devices), encoding="utf-8")
+            Path(path).write_text(
+                inventory_csv(devices, self.controller.presence), encoding="utf-8"
+            )
         except OSError as exc:
             QMessageBox.critical(self, "Inventory export failed", str(exc))
             return
@@ -731,14 +776,33 @@ class DiscoveryTabMixin:
             f"Inventory written to {path}",
             {"path": path, "devices": len(devices)},
         )
+        note = self._presence_note()
         QMessageBox.information(
             self,
             "Inventory exported",
-            f"{len(devices)} device(s) written to\n{path}",
+            f"{len(devices)} device(s) written to\n{path}"
+            + (
+                f"\n\nThe list includes devices no longer reported by the last "
+                f"scans ({esc(note)}); the CSV names each row's presence."
+                if note
+                else ""
+            ),
         )
 
     def _compare_inventory_plan(self) -> None:
-        devices = self._devices_for_current_interface()
+        # A plan check answers "is the segment as planned *now*", so it compares
+        # the devices of the last completed Identify scan. The device table is
+        # the observation log and may still list a device that has left; that
+        # device is reported as missing instead of matching a plan row.
+        scan = self.controller.last_scan_devices
+        devices = (
+            list(scan) if scan is not None else self._devices_for_current_interface()
+        )
+        scope = (
+            "the last completed Identify scan"
+            if scan is not None
+            else "the discovered devices"
+        )
         if not devices:
             QMessageBox.information(
                 self,
@@ -761,6 +825,15 @@ class DiscoveryTabMixin:
             return
         entries, warnings = parse_plan_csv(text)
         findings = compare_plan(devices, entries)
+        self.event_log.info(
+            "inventory.plan_scope",
+            f"Plan compared with {len(devices)} device(s) from {scope}",
+            {
+                "path": path,
+                "devices": len(devices),
+                "from_last_scan": scan is not None,
+            },
+        )
         for warning in warnings:
             self.event_log.warning(
                 "inventory.plan_warning", warning, {"path": path}
@@ -775,12 +848,19 @@ class DiscoveryTabMixin:
             shown = "\n".join(f"• {finding.detail}" for finding in findings[:20])
             if len(findings) > 20:
                 shown += f"\n… and {len(findings) - 20} more (see the event log)."
+            note = self._presence_note()
             QMessageBox.warning(
-                self, f"Plan check: {len(findings)} finding(s)", shown
+                self,
+                f"Plan check: {len(findings)} finding(s)",
+                f"Compared with {len(devices)} device(s) from {scope}.\n\n{shown}"
+                + (f"\n\nNot compared: {note}." if note else ""),
             )
         else:
+            note = self._presence_note()
             QMessageBox.information(
                 self,
                 "Plan check",
-                "No differences between the plan and the discovered devices.",
+                f"No differences between the plan and {scope} "
+                f"({len(devices)} device(s))."
+                + (f"\n\nNot compared: {note}." if note else ""),
             )

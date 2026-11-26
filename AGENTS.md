@@ -17,7 +17,7 @@ Read this before changing code. It records only facts verified in this tree.
 
 ```bash
 uv sync                                     # create .venv + dev group
-uv run pytest                               # full suite (offscreen Qt, 329 tests)
+uv run pytest                               # full suite (offscreen Qt, 353 tests)
 uv run pytest --cov=dcpstudio --cov-report=term-missing
 uv run ruff check src tests tools           # configured lint gate (clean)
 uv run mypy                                 # typed gate for the pure modules (clean)
@@ -131,6 +131,18 @@ uv run python tools/make_fixtures.py        # regenerate tests/fixtures/*
   transport, writes nothing, and is part of the composition root. Keep it
   read-only, keep the interval ≥ 1 s (the shared limiter still applies), and
   keep it out of the sense of "automatic retry": a cycle is one request.
+- Device **presence is derived, never assumed and never destructive**. The device
+  cache is an observation log, not a live inventory; `presence.py`
+  (`PresenceState`, `PresenceRecord`, `complete_scan`, `note_observed`) derives
+  observed / not-in-last-scan / absent from the passes `SessionController.
+  record_scan` is given. Only a **complete** Identify-All pass may mark silence;
+  a unicast Identify, an Identify filter, a Get, a Signal or a write read-back
+  only confirms presence, and a cancelled/errored/zero-response pass records
+  nothing (silence stays `outcome_unknown`). Rows are marked, never auto-removed;
+  the device-table column, the Device Details panel, the Configuration/Reset
+  target block, the DUT list, the inventory `presence` column and the plan
+  comparison (which uses the **last completed scan**) all read the same records.
+  Do not add a second presence calculation in a tab.
 - Outcome vocabulary is part of the contract: a timeout is `outcome_unknown`,
   never "failed" or "absent"; an acknowledgement is never proof of persistence
   or of reset completion.

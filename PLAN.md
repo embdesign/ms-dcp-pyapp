@@ -170,7 +170,8 @@ flowchart TB
 | `testrunner/cases.py` | `TestCase` and the 22-entry `TEST_CASES` catalogue (functional ID namespace: `env.*`, `parser.*`, `protocol.*`, `validation.*`, `write.*`) |
 | `pcap_io.py` | Timestamp-preserving classic PCAP write/read |
 | `reporting.py` | JSON and escaped HTML reports with limitations/warnings |
-| `inventory.py` | Pure as-found CSV inventory, device-table filter predicate and plan-CSV comparison (missing/unexpected/ambiguous/field mismatches) |
+| `inventory.py` | Pure as-found CSV inventory (including a derived `presence` column), device-table filter predicate and plan-CSV comparison (missing/unexpected/ambiguous/field mismatches) |
+| `presence.py` | Pure derived presence of a known device across the completed Identify scans: `PresenceState` (observed / missed / absent), `PresenceRecord`, `complete_scan()` for an Identify-All pass (may mark silence) and `note_observed()` for a targeted pass or single answer (may only confirm presence). Never deletes a device; display text lives here with the vocabulary |
 | `config.py` | Non-sensitive UI preferences only |
 | `logging_setup.py` | Thread-safe structured event log |
 | `safety.py` | Per-operation confirmation, safe-maintenance and target-revalidation rules |
@@ -182,7 +183,7 @@ flowchart TB
 | `gui/workers.py` | `QThread` workers: discovery, monitor, Get, Signal, write, reset post-check, test run and PCAP load. The service workers are thin adapters over `SessionController` |
 | `gui/confirmation.py` | Per-operation confirmation dialog |
 | `gui/presentation.py` | Qt-free rendering helpers (device summary, Get/Write results, report preview) |
-| `gui/controller.py` | `SessionController`: session state (interface, transport, services, safety gate, device cache, result histories) and the operations `discover` / `monitor` / `read_get` / `signal` / `execute_write` / `post_check`. Usable without a window |
+| `gui/controller.py` | `SessionController`: session state (interface, transport, services, safety gate, device cache, presence records, last completed scan, result histories) and the operations `discover` / `monitor` / `read_get` / `signal` / `execute_write` / `post_check`. Usable without a window |
 | `gui/main_window.py` | Window shell: widgets, menu, status bar, tab wiring, session-state properties, configuration persistence and shutdown. It delegates to `SessionController` and to the tab mixins; it holds no tab-specific handler |
 | `gui/tabs/` | One construction/**handler** mixin per tab (discovery incl. interface lifecycle, monitor, device, configuration, reset, test runner, capture incl. capture lifecycle, logs) plus `write_flow.py` for the Set/Reset flow and the read-only post-check |
 

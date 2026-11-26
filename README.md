@@ -200,7 +200,8 @@ uv run dcp-cli pcap capture.pcap --dcp-only
 Read-only commands (`interfaces`, `discover`, `inventory`, `monitor`, `get`,
 `pcap`) never
 change equipment. `inventory` writes an as-found CSV (MAC, name, IP suite,
-IDs, role, options, interface, last seen) and can compare it with a plan CSV
+IDs, role, options, interface, last seen, presence) and can compare it with a
+plan CSV
 (`mac`, `name_of_station`, `ip_address`, `subnet_mask`, `gateway`; aliases such
 as `name`/`ip` accepted). `--strict` turns any plan finding into exit code 1. `signal` is the identification action: one unicast frame,
 rate-limited, never retried. `set-name`, `set-ip` and `reset` require **one**
@@ -236,8 +237,8 @@ or refusal, and `2` inconclusive/outcome unknown (no matching response).
 
 | Tab | Current behaviour |
 |---|---|
-| **Interfaces & Discovery** | Interface table, readiness/permission diagnosis, capture start/stop, timeout/ResponseDelayFactor/VLAN, Identify filters (NameOfStation, alias, vendor, device ID, role) that the Edit menu can hide, Identify discovery, device table with client-side search/uncommissioned filter and sorting, duplicate NameOfStation/IP warnings, inventory CSV export and plan-CSV comparison |
-| **Monitor** | Repeated read-only Identify at a configurable interval with added/removed/changed-device detection (NameOfStation, IP, role, IDs, alias, options) |
+| **Interfaces & Discovery** | Interface table, readiness/permission diagnosis, capture start/stop, timeout/ResponseDelayFactor/VLAN, Identify filters (NameOfStation, alias, vendor, device ID, role) that the Edit menu can hide, Identify discovery, device table with a compact **Presence** column after *Last seen* (`✓` observed, `missed n/2`, `absent n`; the full sentence is the cell tooltip) and client-side search/uncommissioned filter and sorting, duplicate NameOfStation/IP warnings, inventory CSV export and plan-CSV comparison |
+| **Monitor** | Repeated read-only Identify at a configurable interval with added/removed/changed-device detection (NameOfStation, IP, role, IDs, alias, options); a device missing from consecutive cycles is marked in the device table, never deleted |
 | **Device Details** | Identity summary (including DNS servers and DHCP control), per-block decode, raw hex, copy MAC/JSON, read-only unicast Identify, read-only **Get blocks** presets (identity, IP, network setup, name, ID/role, options, diagnostics) or an explicit **Custom selectors** list such as `0x03/0x0c`, and **Signal device (flash LED)** — one plain `05/03` frame |
 | **Configuration** | NameOfStation and IPv4 Set operations (`01/02`), the Full IP suite with DNS servers (`01/03`) and the DHCP on/off control (`03/ff`), all with temporary/permanent qualifier, validation, per-operation confirmation, fresh target revalidation and read-back verification |
 | **Reset** | ResetToFactorySettings modes 1, 2, 3, 4, 8 and 9 with the documented wire qualifier, plus the legacy FactoryReset (`05/05`, full reset, no mode field); per-operation confirmation and an optional read-only post-check |
@@ -294,6 +295,9 @@ The suite covers:
 - duplicate NameOfStation/IP detection (`protocol.address_conflicts`);
 - inventory CSV export and plan comparison (MAC/name/IP suite, exact match,
   missing/unexpected/ambiguous findings);
+- derived device presence: observed, one silent scan, absent after repeated
+  silent scans, and the rule that only a complete Identify-All pass may say a
+  device did not answer;
 - unicast Identify and before/after identity comparison (mock);
 - live read-only Get, offline Get request/response decode, and all documented
   block errors;
@@ -339,6 +343,7 @@ src/dcpstudio/
   pcap_io.py            classic Ethernet PCAP reader/writer
   reporting.py          JSON and escaped HTML reports
   inventory.py          as-found CSV inventory and plan comparison (pure)
+  presence.py           derived device presence across the completed Identify scans (pure)
   safety.py             per-operation confirmation and authorization guard
   mock.py               offline mock devices; simulates Set/Reset in memory
   fixtures.py           synthetic offline frames
@@ -398,6 +403,22 @@ docs/                   protocol, references, lab, troubleshooting, fixtures
 - The inventory is an **as-found** snapshot of DCP-visible identity only. It does
   not prove that a planned IP is free, and a plan comparison cannot see a device
   that does not answer Identify.
+- The device list is an **observation log**, not a live inventory. A device that
+  leaves the segment keeps its row with an old *Last seen* and its **Presence**
+  is derived from the completed Identify scans: `observed` (answered the last
+  scan), `not in last scan` (one silent scan, still within tolerance) and
+  `absent in N scans` (silent for two or more completed scans). The device table
+  shows these compactly as `✓`, `missed n/2` and `absent n`, with the full
+  sentence and the last-seen time in the cell tooltip. Only a complete
+  Identify-All pass may say a device did *not* answer; a unicast Identify, an
+  Identify filter, a Get or a Signal can only confirm that a device did answer.
+  A cancelled, errored or zero-response pass makes no presence statement at all,
+  because silence is `outcome_unknown` rather than proof of absence. Nothing is
+  removed automatically: the row is marked, and a Set/Reset to such a target is
+  still refused unless a fresh read-only Identify revalidates it. The inventory
+  CSV carries the same `presence` column, and the plan comparison uses the
+  devices of the **last completed scan**, so a departed device is reported as
+  missing instead of matching a plan row.
 
 Captures and reports contain sensitive identifiers (MAC, station name, IP,
 vendor/device IDs). Handle them accordingly.

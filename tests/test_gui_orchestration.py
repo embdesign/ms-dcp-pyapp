@@ -17,7 +17,16 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from dcpstudio.gui.app import create_application  # noqa: E402
 from dcpstudio.gui.main_window import MainWindow  # noqa: E402
+from dcpstudio.gui.presentation import PRESENCE_ABSENT_COLOR  # noqa: E402
+from dcpstudio.gui.tabs.common import DEVICE_PRESENCE_COLUMN  # noqa: E402
+from dcpstudio.model import DeviceIdentity  # noqa: E402
 from dcpstudio.operations import set_name_spec  # noqa: E402
+from dcpstudio.outcomes import DiscoveryOutcome  # noqa: E402
+from dcpstudio.presence import (  # noqa: E402
+    DEFAULT_ABSENT_AFTER,
+    PresenceState,
+    state_counts,
+)
 from dcpstudio.services.discovery import DiscoveryConfig  # noqa: E402
 from dcpstudio.services.get import GET_PRESETS, GetConfig  # noqa: E402
 from dcpstudio.services.write import identity_text  # noqa: E402
@@ -405,3 +414,188 @@ def test_inventory_export_writes_the_discovered_devices(monkeypatch, tmp_path):
     assert text.splitlines()[0].startswith("mac,name_of_station")
     assert "line-01.conveyor" in text
     assert "line-01.robot" in text
+
+
+# ------------------------------------------------------------- presence
+def _row_for_mac(window: MainWindow, mac: str) -> int:
+    for row in range(window.device_table.rowCount()):
+        item = window.device_table.item(row, 0)
+        device = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if isinstance(device, DeviceIdentity) and device.mac.lower() == mac.lower():
+            return row
+    raise AssertionError(f"{mac} is not in the device table")
+
+
+def test_discovery_marks_every_device_as_observed():
+    app = _app()
+    window, app = _window_with_discovery()
+    try:
+        assert window.controller.last_scan_devices is not None
+        assert len(window.controller.last_scan_devices) == 3
+        assert window.controller.scan_count == 1
+        counts = state_counts(
+            window.controller.presence, interface_id=window.current_interface.id
+        )
+        assert counts[PresenceState.OBSERVED] == 3
+        assert counts[PresenceState.ABSENT] == 0
+        row = _row_for_mac(window, window.selected_device.mac)
+        assert window.device_table.item(row, DEVICE_PRESENCE_COLUMN).text() == "✓"
+        assert "3 in last scan" in window.device_count_label.text()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_departed_device_is_marked_not_removed():
+    app = _app()
+    window, app = _window_with_discovery()
+    try:
+        target = window.selected_device
+        remaining = [
+            device
+            for device in window.latest_discovery.devices
+            if device.mac != target.mac
+        ]
+        for _ in range(DEFAULT_ABSENT_AFTER):
+            window.controller.record_scan(
+                remaining, outcome=DiscoveryOutcome.RESPONSES_RECEIVED
+            )
+        window._populate_device_table()
+        app.processEvents()
+
+        # The row stays: the table is an observation log, not a live inventory.
+        assert window.device_table.rowCount() == 3
+        row = _row_for_mac(window, target.mac)
+        presence_item = window.device_table.item(row, DEVICE_PRESENCE_COLUMN)
+        assert presence_item.text() == f"absent {DEFAULT_ABSENT_AFTER}"
+        assert "Not in the last" in presence_item.toolTip()
+        assert (
+            window.device_table.item(row, 0).foreground().color().name()
+            == PRESENCE_ABSENT_COLOR
+        )
+        assert "not in last scan" in window.device_count_label.text()
+
+        window.device_table.selectRow(row)
+        app.processEvents()
+        assert "Not in the last" in window.detail_summary.toPlainText()
+        assert "Set/Reset revalidates this MAC" in window.config_target_label.text()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_one_silent_pass_only_marks_the_presence_cell():
+    app = _app()
+    window, app = _window_with_discovery()
+    try:
+        target = window.selected_device
+        remaining = [
+            device
+            for device in window.latest_discovery.devices
+            if device.mac != target.mac
+        ]
+        window.controller.record_scan(
+            remaining, outcome=DiscoveryOutcome.RESPONSES_RECEIVED
+        )
+        window._populate_device_table()
+        app.processEvents()
+        row = _row_for_mac(window, target.mac)
+        assert (
+            window.device_table.item(row, DEVICE_PRESENCE_COLUMN).text()
+            == f"missed 1/{DEFAULT_ABSENT_AFTER}"
+        )
+        # One lost frame is not an alarm: the rest of the row keeps its colour.
+        assert (
+            window.device_table.item(row, 0).foreground().color().name()
+            != PRESENCE_ABSENT_COLOR
+        )
+        assert "Set/Reset revalidates this MAC" in window.config_target_label.text()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_targeted_identify_cannot_mark_devices_absent():
+    app = _app()
+    window, app = _window_with_discovery()
+    try:
+        target = window.latest_discovery.devices[0]
+        window.controller.record_scan(
+            [target], outcome=DiscoveryOutcome.RESPONSES_RECEIVED, complete=False
+        )
+        counts = state_counts(
+            window.controller.presence, interface_id=window.current_interface.id
+        )
+        assert counts[PresenceState.OBSERVED] == 3
+        assert counts[PresenceState.MISSED] == 0
+        assert counts[PresenceState.ABSENT] == 0
+        # A targeted pass is not a completed scan.
+        assert window.controller.scan_count == 1
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_a_silent_pass_makes_no_presence_statement():
+    app = _app()
+    window, app = _window_with_discovery()
+    try:
+        before = dict(window.controller.presence)
+        window.controller.record_scan([], outcome=DiscoveryOutcome.NO_RESPONSES)
+        assert window.controller.presence == before
+        assert window.controller.scan_count == 1
+        window.controller.record_scan([], outcome=DiscoveryOutcome.CANCELLED)
+        assert window.controller.presence == before
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_plan_check_compares_the_last_scan_not_departed_rows(monkeypatch, tmp_path):
+    from dcpstudio.gui.tabs import discovery as discovery_module
+
+    app = _app()
+    window, app = _window_with_discovery()
+    removed = window.latest_discovery.devices[0]
+    plan = tmp_path / "plan.csv"
+    plan.write_text(
+        f"mac,name_of_station\n{removed.mac},{removed.name_of_station}\n",
+        encoding="utf-8",
+    )
+    remaining = [
+        device
+        for device in window.latest_discovery.devices
+        if device.mac != removed.mac
+    ]
+    for _ in range(DEFAULT_ABSENT_AFTER):
+        window.controller.record_scan(
+            remaining, outcome=DiscoveryOutcome.RESPONSES_RECEIVED
+        )
+    monkeypatch.setattr(
+        discovery_module.QFileDialog,
+        "getOpenFileName",
+        staticmethod(lambda *args, **kwargs: (str(plan), "CSV files (*.csv)")),
+    )
+    captured: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        discovery_module.QMessageBox,
+        "warning",
+        staticmethod(lambda _parent, title, text, *a, **k: captured.append((title, text))),
+    )
+    monkeypatch.setattr(
+        discovery_module.QMessageBox,
+        "information",
+        staticmethod(lambda *args, **kwargs: None),
+    )
+    try:
+        window._compare_inventory_plan()
+    finally:
+        window.close()
+        app.processEvents()
+    # The departed device is still listed but no longer on the segment, so the
+    # plan row must be reported missing instead of matching.
+    assert captured, "expected a plan finding"
+    title, text = captured[0]
+    assert "finding(s)" in title
+    assert "was not discovered on the segment" in text
+    assert "Compared with 2 device(s) from the last completed Identify scan" in text

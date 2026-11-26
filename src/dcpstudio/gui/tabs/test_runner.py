@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from ...constants import SUPPORTED_RESET_MODES
 from ...html_render import esc
 from ...model import DeviceIdentity, TestResult
+from ...presence import PresenceState, presence_short_text
 from ...services.write import WriteAuthorization
 from ...testrunner.cases import (
     DEVICE_VALIDATION_SUITE,
@@ -436,8 +437,18 @@ class TestRunnerTabMixin:
             self.dut_combo.clear()
             self.dut_combo.addItem("— no device under test —", None)
             for device in devices:
+                # A declared DUT that the last scans no longer report stays
+                # selectable (it is marked, not hidden), so its presence is in
+                # the item text: the run's revalidation will refuse it.
+                record = self.controller.presence_of(device)
+                suffix = (
+                    f" · {presence_short_text(record)}"
+                    if record is not None
+                    and record.state is not PresenceState.OBSERVED
+                    else ""
+                )
                 self.dut_combo.addItem(
-                    f"{device.mac} · {device.display_name}", device.mac
+                    f"{device.mac} · {device.display_name}{suffix}", device.mac
                 )
             index = self.dut_combo.findData(preferred) if preferred else -1
             self.dut_combo.setCurrentIndex(index if index >= 0 else 0)

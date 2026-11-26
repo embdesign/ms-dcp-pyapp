@@ -71,7 +71,11 @@ Current capability summary (verified in the tree):
   `protocol.address_conflicts` read-only test.
 - As-found inventory CSV export and plan comparison (`dcp-cli inventory`,
   `inventory.py`, Discovery-tab buttons) plus client-side device-table
-  search/uncommissioned filter/sorting.
+  search/uncommissioned filter/sorting. The device table is an **observation
+  log**: `presence.py` derives observed / not-in-last-scan / absent from the
+  completed Identify scans, nothing is removed automatically, and the plan
+  check compares the last completed scan so a departed device is reported as
+  missing.
 - Configurable, persisted post-check window (`AppConfig.post_check_window_s`,
   Reset-tab spin box, `--post-check-window`).
 - 22-case functional test catalogue (`env.*`, `parser.*`, `protocol.*`,

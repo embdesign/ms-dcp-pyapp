@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Iterable
+from datetime import datetime
 
 from ..model import (
     DeviceIdentity,
@@ -27,8 +28,16 @@ from ..model import (
     TestResult,
     TransactionRecord,
     WriteResult,
+    utc_now,
 )
 from ..monitor import MonitorConfig, MonitorCycle, MonitorRun
+from ..outcomes import DiscoveryOutcome
+from ..presence import (
+    PresenceRecord,
+    complete_scan,
+    note_observed,
+    presence_key,
+)
 from ..safety import SafetyGate
 from ..services.capture import FrameRouter
 from ..services.discovery import DiscoveryConfig, DiscoveryService
@@ -65,6 +74,13 @@ class SessionController:
 
         self.device_cache: dict[tuple[str, str], DeviceIdentity] = {}
         self.selected_device: DeviceIdentity | None = None
+        # Presence evidence per (interface, MAC): see ``presence.py``. The cache
+        # above is the observation log; this says what the latest completed
+        # Identify scans reported, so a departed device is marked, not deleted.
+        self.presence: dict[tuple[str, str], PresenceRecord] = {}
+        self.scan_count = 0
+        self.last_scan_devices: tuple[DeviceIdentity, ...] | None = None
+        self.last_scan_at: datetime | None = None
 
         self.latest_discovery: DiscoveryResult | None = None
         self.discovery_runs: list[DiscoveryResult] = []
@@ -93,6 +109,10 @@ class SessionController:
 
         self.device_cache.clear()
         self.selected_device = None
+        self.presence.clear()
+        self.scan_count = 0
+        self.last_scan_devices = None
+        self.last_scan_at = None
         self.latest_discovery = None
         self.discovery_runs.clear()
         self.latest_get_result = None
@@ -165,6 +185,61 @@ class SessionController:
                 self.device_cache[key] = device
             else:
                 existing.merge(device, count_as_duplicate=False)
+
+    def record_scan(
+        self,
+        devices: Iterable[DeviceIdentity],
+        *,
+        outcome: DiscoveryOutcome | str,
+        complete: bool = True,
+        finished_at: datetime | None = None,
+    ) -> None:
+        """Record the presence evidence of one finished Identify pass.
+
+        ``complete`` is true only for an Identify-All pass on the selected NIC:
+        only that pass may say a device did *not* answer. A unicast Identify, an
+        Identify filter or a cancelled/errored/silent pass can prove presence
+        but never absence, so it only refreshes the devices it reported. A pass
+        that produced no answer also leaves ``last_scan_devices`` alone: the
+        last *answered* scan stays the reference for the plan check.
+        """
+        devices = list(devices)
+        if str(outcome) != DiscoveryOutcome.RESPONSES_RECEIVED.value:
+            # Cancelled, error or no responses: the pass says nothing about
+            # presence. Silence is ``outcome_unknown``, never "absent".
+            return
+        if not complete:
+            self.presence = note_observed(self.presence, devices)
+            return
+        interface_id = self.current_interface.id if self.current_interface else None
+        if interface_id is None:
+            return
+        self.scan_count += 1
+        self.last_scan_devices = tuple(devices)
+        self.last_scan_at = finished_at or utc_now()
+        self.presence = complete_scan(
+            self.presence,
+            devices,
+            interface_id=interface_id,
+            scan_index=self.scan_count,
+        )
+
+    def record_observation(self, device: DeviceIdentity) -> None:
+        """Record a single answer (Get, Signal, write read-back) as presence."""
+        self.presence = note_observed(self.presence, [device])
+
+    def presence_of(self, device: DeviceIdentity) -> PresenceRecord | None:
+        """Presence evidence for one device, or ``None`` if none was recorded."""
+        return self.presence.get(presence_key(device))
+
+    def clear_devices(self) -> None:
+        """Forget the device log and its presence evidence; the session stays open."""
+        self.device_cache.clear()
+        self.selected_device = None
+        self.presence.clear()
+        self.scan_count = 0
+        self.last_scan_devices = None
+        self.last_scan_at = None
 
     # ------------------------------------------------------------ operations
     def discover(

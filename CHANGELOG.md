@@ -8,7 +8,23 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- Derived **device presence** across scans (`presence.py`, `PresenceState`,
+  `PresenceRecord`). The device table, the Device Details panel and the
+  Configuration/Reset target block mark a device that the last completed
+  Identify scans no longer report instead of showing the observation log as a
+  live inventory. One silent pass is `not in last scan`, two or more are
+  `absent`. Only a complete Identify-All pass may mark silence; a unicast
+  Identify, an Identify filter, a Get or a Signal only confirms presence, and a
+  cancelled, errored or zero-response pass records nothing.
+
+### Changed
+
+- The inventory CSV gained a `presence` column, and the plan comparison now
+  compares the devices of the last completed Identify scan, so a device that is
+  still listed but no longer answering is reported as missing instead of
+  matching a plan row.
 
 ## [0.1.2] - 2026-11-21
 

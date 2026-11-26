@@ -15,12 +15,18 @@ from typing import Any
 
 from ..html_render import esc, joined, li_items
 from ..model import DeviceIdentity, GetResult, WriteResult, iso_utc
+from ..presence import PresenceRecord, presence_of, presence_text
 from ..services.get import selector_name
 
 _COLOR_OK = "#155c38"
 _COLOR_WARN = "#744800"
 _COLOR_ERROR = "#8c1d12"
 _COLOR_MUTED = "#64748b"
+
+# Presence colours for the device table. ``missed`` is attention (amber),
+# ``absent`` is muted grey: a silent device is a fact, not an error.
+PRESENCE_MISSED_COLOR = "#a15c00"
+PRESENCE_ABSENT_COLOR = "#6b7280"
 
 
 def display_addr(value: str | None) -> str:
@@ -166,10 +172,20 @@ def write_result_html(result: WriteResult) -> str:
     return "".join(parts)
 
 
-def device_summary_html(device: DeviceIdentity) -> str:
-    """Identity table shown on the Device Details tab."""
+def device_summary_html(
+    device: DeviceIdentity, *, presence: PresenceRecord | None = None
+) -> str:
+    """Identity table shown on the Device Details tab.
+
+    ``presence`` is the derived answer of the latest completed scans; it is
+    shown first because "is this device still answering?" is the question an
+    operator has before reading any identity field.
+    """
     warnings = li_items(device.warnings)
-    rows = [
+    rows: list[tuple[str, str]] = []
+    if presence is not None:
+        rows.append(("Presence", presence.detail()))
+    rows += [
         ("MAC address", device.mac),
         ("Interface", device.interface_id),
         ("NameOfStation", device.name_of_station or "<not set>"),
@@ -248,15 +264,22 @@ def report_preview_html(
     status_counts: Mapping[str, int],
     limitations: Iterable[str],
     sensitive_warning: str,
+    presence: Mapping[tuple[str, str], PresenceRecord] | None = None,
 ) -> str:
-    """Session summary shown on the Logs & Reports tab."""
+    """Session summary shown on the Logs & Reports tab.
+
+    ``presence`` marks devices that the latest completed scans no longer report;
+    the session list is an observation log, so it is annotated, not pruned.
+    """
     device_rows = (
         "".join(
             f"<tr><td>{esc(d.mac)}</td><td>{esc(d.display_name)}</td>"
-            f"<td>{esc(d.ip_text)}</td><td>{esc(d.vendor_device_text)}</td></tr>"
+            f"<td>{esc(d.ip_text)}</td>"
+            f"<td>{esc(presence_text(presence_of(presence, d)))}</td>"
+            f"<td>{esc(d.vendor_device_text)}</td></tr>"
             for d in devices
         )
-        or f"<tr><td colspan='4' style='color:{_COLOR_MUTED}'>No devices discovered.</td></tr>"
+        or f"<tr><td colspan='5' style='color:{_COLOR_MUTED}'>No devices discovered.</td></tr>"
     )
     limitation_items = li_items(limitations)
     return (
@@ -273,7 +296,7 @@ def report_preview_html(
         f"skipped {status_counts.get('skipped', 0)}, "
         f"inconclusive {status_counts.get('inconclusive', 0)}</p>"
         "<h3>Devices</h3><table><tr><th>MAC</th><th>Name</th><th>IP</th>"
-        f"<th>Vendor/Device</th></tr>{device_rows}</table>"
+        f"<th>Presence</th><th>Vendor/Device</th></tr>{device_rows}</table>"
         f"<h3>Known limitations</h3><ul>{limitation_items}</ul>"
         f"<p style='color:{_COLOR_ERROR}'><b>Sensitive data:</b> "
         f"{esc(sensitive_warning)}</p>"

@@ -5,6 +5,11 @@ Pure functions only: no Qt, no network, no I/O. Discovery produces
 parses a plan file and compares the two so a commissioning engineer can show
 "as found" versus "as planned".
 
+The inventory is an observation log: a device that a later scan no longer
+reports keeps its row and carries its ``presence`` (see :mod:`dcpstudio.
+presence`). Callers that export the result of one pass need not pass a
+presence mapping; every row of such a pass was observed by definition.
+
 The plan is a plain CSV with a header row. Recognised columns are ``mac``,
 ``name_of_station``, ``ip_address``, ``subnet_mask`` and ``gateway`` (aliases
 such as ``name`` or ``ip`` are accepted). A row identifies a device by MAC, by
@@ -16,11 +21,12 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from .codec import parse_mac
 from .model import DeviceIdentity, iso_utc
+from .presence import PresenceRecord, presence_of, presence_text
 
 INVENTORY_COLUMNS: tuple[str, ...] = (
     "mac",
@@ -37,6 +43,7 @@ INVENTORY_COLUMNS: tuple[str, ...] = (
     "device_instance",
     "interface_id",
     "last_seen_utc",
+    "presence",
 )
 
 PLAN_COLUMNS: tuple[str, ...] = (
@@ -82,8 +89,16 @@ def _mac(value: str | None) -> str:
     return _text(value).replace("-", ":").lower()
 
 
-def inventory_rows(devices: Iterable[DeviceIdentity]) -> list[dict[str, str]]:
-    """One flat row per device, in the order given."""
+def inventory_rows(
+    devices: Iterable[DeviceIdentity],
+    presence: Mapping[tuple[str, str], PresenceRecord] | None = None,
+) -> list[dict[str, str]]:
+    """One flat row per device, in the order given.
+
+    ``presence`` maps ``(interface_id, MAC)`` to the derived presence record. A
+    device without a record is reported ``observed``: it belongs to a pass that
+    reported it.
+    """
     rows: list[dict[str, str]] = []
     for device in devices:
         instance = (
@@ -111,19 +126,23 @@ def inventory_rows(devices: Iterable[DeviceIdentity]) -> list[dict[str, str]]:
                 "device_instance": instance,
                 "interface_id": device.interface_id,
                 "last_seen_utc": iso_utc(device.last_seen) or "",
+                "presence": presence_text(presence_of(presence, device)),
             }
         )
     return rows
 
 
-def inventory_csv(devices: Iterable[DeviceIdentity]) -> str:
+def inventory_csv(
+    devices: Iterable[DeviceIdentity],
+    presence: Mapping[tuple[str, str], PresenceRecord] | None = None,
+) -> str:
     """CSV text for the discovered devices (header always present)."""
     buffer = io.StringIO()
     writer = csv.DictWriter(
         buffer, fieldnames=list(INVENTORY_COLUMNS), lineterminator="\n"
     )
     writer.writeheader()
-    writer.writerows(inventory_rows(devices))
+    writer.writerows(inventory_rows(devices, presence))
     return buffer.getvalue()
 
 

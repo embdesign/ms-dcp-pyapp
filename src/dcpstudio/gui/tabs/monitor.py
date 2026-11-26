@@ -242,6 +242,16 @@ class MonitorTabMixin:
             # the new session's tables stay clean.
             return
         self.controller.ingest_devices(cycle.devices)
+        # A monitor cycle is an ordinary Identify-All pass on the selected NIC,
+        # so it is a complete scan for presence: a device that several cycles no
+        # longer report is marked, never deleted.
+        self.controller.record_scan(
+            cycle.devices,
+            outcome=cycle.outcome,
+            complete=True,
+            finished_at=cycle.finished_at,
+        )
+        self._refresh_presence_cells()
         self.monitor_cycle_label.setText(
             f"Cycle {cycle.index + 1}: {cycle.device_count} device(s), "
             f"{len(cycle.changes)} change(s) · {cycle.outcome_text} · "

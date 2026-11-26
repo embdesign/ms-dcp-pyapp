@@ -28,6 +28,7 @@ from ...operations import (
     set_ip_suite_spec,
     set_name_spec,
 )
+from ...presence import PresenceState
 from ...safety import ConfirmationRequest
 from ...services.write import (
     WriteAuthorization,
@@ -96,6 +97,19 @@ class WriteFlowMixin:
             f"<b>Current name:</b> {esc(device.name_of_station or '<not set>')} · "
             f"<b>IP:</b> {esc(device.ip_text)}"
         )
+        record = self.controller.presence_of(device)
+        presence_note = (
+            record.detail() if record is not None else "Confirmed reachable"
+        )
+        if record is not None and record.state is not PresenceState.OBSERVED:
+            target += (
+                f"<br><b>Presence:</b> "
+                f"<span style='color:#8c1d12'>{esc(presence_note)}</span> — a "
+                "Set/Reset revalidates this MAC with a fresh read-only Identify "
+                "and sends nothing while it stays silent."
+            )
+        else:
+            target += f"<br><b>Presence:</b> {esc(presence_note)}"
         self.config_target_label.setText(target)
         self.reset_target_label.setText(target)
         if device.mac != self._config_target_mac:
@@ -501,6 +515,8 @@ class WriteFlowMixin:
                     self.device_cache[key] = identity
                 else:
                     existing.merge(identity, count_as_duplicate=False)
+                # The revalidation Identify answered: that proves presence now.
+                self.controller.record_observation(identity)
         if result.after_identity is not None:
             self._config_target_mac = None
             self._populate_device_table()
@@ -629,6 +645,8 @@ class WriteFlowMixin:
                 self.device_cache[key] = result.after_identity
             else:
                 existing.merge(result.after_identity, count_as_duplicate=False)
+            # The post-check Identify answered: that proves presence now.
+            self.controller.record_observation(result.after_identity)
             self._config_target_mac = None
             self._populate_device_table()
             for row in range(self.device_table.rowCount()):

@@ -227,6 +227,7 @@ class LogsTabMixin:
                 status_counts=counts,
                 limitations=KNOWN_LIMITATIONS,
                 sensitive_warning=SENSITIVE_WARNING,
+                presence=self.controller.presence,
             )
         )
 
@@ -255,8 +256,7 @@ class LogsTabMixin:
         if answer != QMessageBox.StandardButton.Yes:
             return
         self.capture.clear()
-        self.device_cache.clear()
-        self.selected_device = None
+        self.controller.clear_devices()
         self.latest_discovery = None
         self.discovery_runs.clear()
         self.latest_get_result = None

@@ -11,6 +11,11 @@ Result: ``dist/pyinstaller/dcp-studio/`` with the windowed ``dcp-studio``
 launcher. The headless CLI is a separate spec (``dcp-cli.spec``) because a
 windowed executable has no console on Windows.
 
+The application ships no asset files: the window icon is painted at run time in
+``dcpstudio/gui/app.py`` (``build_window_icon``), so the spec has no icon or
+data files to collect for it. On Windows the taskbar therefore shows the
+executable icon rather than a branded one.
+
 Scapy is collected wholesale on purpose: its platform layer and its data files
 are chosen by import-time probing (``scapy.arch.windows`` vs
 ``scapy.arch.linux``), not by static imports, so static analysis alone would

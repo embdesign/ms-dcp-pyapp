@@ -10,6 +10,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- A **window icon** painted at run time (`gui/app.py::build_window_icon`) and
+  installed with `setWindowIcon` in `create_application`: a rounded square in
+  the stylesheet accent colour (`#0b6bcb`) with a white *DCP* label. No image
+  asset is shipped, so the PyInstaller bundles are unchanged; the application
+  no longer falls back to the default Qt/platform window icon.
+
 - Derived **device presence** across scans (`presence.py`, `PresenceState`,
   `PresenceRecord`). The device table, the Device Details panel and the
   Configuration/Reset target block mark a device that the last completed

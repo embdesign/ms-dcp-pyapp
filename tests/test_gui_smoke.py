@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (  # noqa: E402
     QTableWidget,
 )
 
-from dcpstudio.gui.app import create_application  # noqa: E402
+from dcpstudio.gui.app import build_window_icon, create_application  # noqa: E402
 from dcpstudio.gui.main_window import MainWindow  # noqa: E402
 from dcpstudio.gui.tabs.common import NOTICE_PROPERTY  # noqa: E402
 from dcpstudio.gui.tabs.reset import RESET_TABLE_MIN_HEIGHT  # noqa: E402
@@ -44,6 +44,16 @@ def _pump(app: QApplication, predicate, timeout: float = 20.0) -> bool:
             return True
         time.sleep(0.02)
     return predicate()
+
+
+def test_window_icon_is_painted_at_runtime():
+    """The window icon is drawn in code; the bundle ships no asset files."""
+    app = _app()
+    icon = app.windowIcon()
+    assert icon.isNull() is False
+    assert {size.width() for size in icon.availableSizes()} >= {64}
+    pixmap = build_window_icon().pixmap(16, 16)
+    assert pixmap.isNull() is False
 
 
 def test_layout_menu_fits_the_window_to_small_screens():

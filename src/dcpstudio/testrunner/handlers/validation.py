@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import threading
+
 from ...model import TestResult
 from ...outcomes import TestStatus
 from ...validation import validate_ip_suite, validate_station_name
+from ..cases import TestCase
+from ._base import HandlerSurface
 
 
-class ValidationHandlersMixin:
-    def _test_validation_station_name(self, case, cancel_event) -> TestResult:
+class ValidationHandlersMixin(HandlerSurface):
+    def _test_validation_station_name(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         valid = ["line-01.conveyor", "a", "", "port-1.device"]
         invalid = ["Line-01", "-device", "device-", "a..b", "192.168.1.10", "port-001"]
         failures = []
@@ -29,7 +33,7 @@ class ValidationHandlersMixin:
             evidence={"valid": valid, "invalid": invalid},
         )
 
-    def _test_validation_ip_suite(self, case, cancel_event) -> TestResult:
+    def _test_validation_ip_suite(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         checks = {
             "valid": validate_ip_suite("192.168.1.10", "255.255.255.0", "192.168.1.1").ok,
             "gateway_off_subnet": not validate_ip_suite(

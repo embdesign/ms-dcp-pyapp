@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import struct
+import threading
 
 from ...codec import (
     classify_set_response,
@@ -20,12 +21,14 @@ from ...constants import (
 )
 from ...fixtures import get_fixture
 from ...model import TestResult, utc_now
-from ...outcomes import TestStatus
+from ...outcomes import ResponseVerdict, TestStatus
 from ...pcap_io import analyze_pcap, write_pcap
+from ..cases import TestCase
+from ._base import HandlerSurface
 
 
-class ParserHandlersMixin:
-    def _test_parser_fixture_decode(self, case, cancel_event) -> TestResult:
+class ParserHandlersMixin(HandlerSurface):
+    def _test_parser_fixture_decode(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         raw = get_fixture("identify_response_named")
         frame = parse_frame(raw, interface_id="fixture")
         identity = extract_device_identity(frame)
@@ -52,7 +55,7 @@ class ParserHandlersMixin:
             case, TestStatus.FAILED, "Fixture field mismatch: " + ", ".join(failed), evidence=evidence
         )
 
-    def _test_parser_malformed(self, case, cancel_event) -> TestResult:
+    def _test_parser_malformed(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         outcomes = {}
         for name in (
             "identify_response_truncated",
@@ -95,7 +98,7 @@ class ParserHandlersMixin:
             evidence=outcomes,
         )
 
-    def _test_parser_pcap_roundtrip(self, case, cancel_event) -> TestResult:
+    def _test_parser_pcap_roundtrip(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         import tempfile
         from pathlib import Path
 
@@ -127,11 +130,11 @@ class ParserHandlersMixin:
             },
         )
 
-    def _test_parser_block_errors(self, case, cancel_event) -> TestResult:
+    def _test_parser_block_errors(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         def mac(value: str) -> bytes:
             return bytes(int(part, 16) for part in value.split(":"))
 
-        outcomes = {}
+        outcomes: dict[str, tuple[ResponseVerdict, int | None, str]] = {}
         for code in range(0, 8):
             payload = encode_block(
                 int(Option.CONTROL),
@@ -153,15 +156,15 @@ class ParserHandlersMixin:
                 + payload
             )
             verdict, error, text = classify_set_response(parse_frame(raw))
-            outcomes[f"0x{code:02x}"] = {"verdict": verdict, "error": error, "text": text}
+            outcomes[f"0x{code:02x}"] = (verdict, error, text)
         failures = []
-        if outcomes["0x00"]["verdict"] != "acknowledged":
+        if outcomes["0x00"][0] != ResponseVerdict.ACKNOWLEDGED:
             failures.append("error 0x00 was not acknowledged")
         for code in range(1, 8):
-            entry = outcomes[f"0x{code:02x}"]
-            if entry["verdict"] != "rejected" or entry["error"] != code:
+            verdict, error, text = outcomes[f"0x{code:02x}"]
+            if verdict != ResponseVerdict.REJECTED or error != code:
                 failures.append(f"error 0x{code:02x} was not decoded as rejected")
-            if "Reserved block error" in entry["text"]:
+            if "Reserved block error" in text:
                 failures.append(f"error 0x{code:02x} has no documented text")
         if failures:
             return self._result(case, TestStatus.FAILED, "; ".join(failures), evidence=outcomes)

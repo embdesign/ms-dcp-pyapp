@@ -12,7 +12,9 @@ shutdown sequence.
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from dataclasses import replace
+from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication
@@ -31,15 +33,31 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import APP_NAME, PHASE, __version__
+from .. import APP_NAME, __version__
 from ..config import load_config, save_config
 from ..html_render import esc
 from ..logging_setup import EventLogger
+from ..model import (
+    DeviceIdentity,
+    DiscoveryResult,
+    GetResult,
+    TestResult,
+    TransactionRecord,
+    WriteResult,
+)
+from ..monitor import MonitorRun
 from ..reporting import (
     SENSITIVE_WARNING,
 )
+from ..safety import SafetyGate
 from ..services.capture import CaptureBuffer, FrameRouter
-from ..transport.base import InterfaceInfo
+from ..services.discovery import DiscoveryService
+from ..services.get import GetService
+from ..services.monitor import MonitorService
+from ..services.rate_limit import RequestRateLimiter
+from ..services.signal import SignalService
+from ..services.write import WriteService
+from ..transport.base import DcpTransport, InterfaceInfo, Readiness
 from .controller import SessionController
 from .tabs import TabBuildersMixin
 from .tabs.common import NOTICE_PROPERTY
@@ -145,7 +163,7 @@ def _initial_window_size() -> tuple[int, int]:
 
 
 def _layout_action(
-    menu: QMenu, text: str, tooltip: str, checked: bool, slot
+    menu: QMenu, text: str, tooltip: str, checked: bool, slot: Callable[[bool], None]
 ) -> QAction:
     """Checkable layout action; the check state already matches the config."""
     action = QAction(text, menu)
@@ -158,7 +176,7 @@ def _layout_action(
     return action
 
 
-def _delegate(attr: str) -> property:
+def _delegate(attr: str) -> Any:
     """Explicit access to one :class:`SessionController` field.
 
     The tab mixins are mixed into this window and still read ``self.transport``
@@ -176,28 +194,28 @@ def _delegate(attr: str) -> property:
 class MainWindow(TabBuildersMixin, QMainWindow):
     # Session state lives in the controller; these accessors are the only
     # window-level names the tab mixins use.
-    current_interface = _delegate("current_interface")
-    transport = _delegate("transport")
-    discovery_service = _delegate("discovery_service")
-    get_service = _delegate("get_service")
-    write_service = _delegate("write_service")
-    signal_service = _delegate("signal_service")
-    monitor_service = _delegate("monitor_service")
-    safety_gate = _delegate("safety_gate")
-    request_limiter = _delegate("request_limiter")
-    last_readiness = _delegate("last_readiness")
-    device_cache = _delegate("device_cache")
-    selected_device = _delegate("selected_device")
-    latest_discovery = _delegate("latest_discovery")
-    discovery_runs = _delegate("discovery_runs")
-    latest_get_result = _delegate("latest_get_result")
-    get_runs = _delegate("get_runs")
-    latest_write_result = _delegate("latest_write_result")
-    latest_reset_result = _delegate("latest_reset_result")
-    write_runs = _delegate("write_runs")
-    transactions = _delegate("transactions")
-    latest_tests = _delegate("latest_tests")
-    latest_monitor = _delegate("latest_monitor")
+    current_interface: InterfaceInfo | None = _delegate("current_interface")
+    transport: DcpTransport | None = _delegate("transport")
+    discovery_service: DiscoveryService | None = _delegate("discovery_service")
+    get_service: GetService | None = _delegate("get_service")
+    write_service: WriteService | None = _delegate("write_service")
+    signal_service: SignalService | None = _delegate("signal_service")
+    monitor_service: MonitorService | None = _delegate("monitor_service")
+    safety_gate: SafetyGate = _delegate("safety_gate")
+    request_limiter: RequestRateLimiter | None = _delegate("request_limiter")
+    last_readiness: Readiness | None = _delegate("last_readiness")
+    device_cache: dict[tuple[str, str], DeviceIdentity] = _delegate("device_cache")
+    selected_device: DeviceIdentity | None = _delegate("selected_device")
+    latest_discovery: DiscoveryResult | None = _delegate("latest_discovery")
+    discovery_runs: list[DiscoveryResult] = _delegate("discovery_runs")
+    latest_get_result: GetResult | None = _delegate("latest_get_result")
+    get_runs: list[GetResult] = _delegate("get_runs")
+    latest_write_result: WriteResult | None = _delegate("latest_write_result")
+    latest_reset_result: WriteResult | None = _delegate("latest_reset_result")
+    write_runs: list[WriteResult] = _delegate("write_runs")
+    transactions: list[TransactionRecord] = _delegate("transactions")
+    latest_tests: list[TestResult] = _delegate("latest_tests")
+    latest_monitor: MonitorRun | None = _delegate("latest_monitor")
 
     def __init__(self) -> None:
         super().__init__()
@@ -468,7 +486,7 @@ class MainWindow(TabBuildersMixin, QMainWindow):
             self,
             f"About {APP_NAME}",
             f"<h3>{APP_NAME} {__version__}</h3>"
-            f"<p>Phase {PHASE} — PROFINET DCP discovery, passive decoding, "
+            "<p>PROFINET DCP discovery, passive decoding, "
             "Get reads, guarded NameOfStation/IP configuration, verified reset variants, "
             "diagnostics and functional testing.</p>"
             "<p>Scapy 2.8.0 and PySide6. DCP framing implemented from p-net and "

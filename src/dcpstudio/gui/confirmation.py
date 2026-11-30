@@ -125,7 +125,7 @@ class ConfirmationDialog(QDialog):
     def authorization(self) -> WriteAuthorization | None:
         return self._authorization
 
-    def _update_ok(self, *_args) -> None:
+    def _update_ok(self, *_args: object) -> None:
         ready = self.authorization_check.isChecked() and self.maintenance_check.isChecked()
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(ready)
         self.hint.setText("" if ready else "Confirm authorization and safe maintenance state.")

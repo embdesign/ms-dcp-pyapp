@@ -31,7 +31,7 @@ from datetime import datetime
 from ..codec import build_signal_request, classify_set_response, new_xid, parse_frame
 from ..constants import ServiceId
 from ..model import TransactionRecord, WriteResult, utc_now
-from ..outcomes import RequestState, ResponseVerdict, TransactionOutcome
+from ..outcomes import RequestState, ResponseVerdict, TransactionOutcome, Verification
 from ..transport.base import DcpTransport, TransportError
 from .correlation import PendingRequest, wait_for_response
 from .rate_limit import RequestRateLimiter
@@ -114,7 +114,7 @@ class SignalService:
             timeout_s=float(timeout_s),
             vlan_id=vlan_id,
             block_qualifier=0,
-            verification="not_attempted",
+            verification=Verification.NOT_ATTEMPTED,
             verification_detail=(
                 "A Signal acknowledgement means the device accepted the request. The LED "
                 "behaviour itself cannot be verified over DCP, and Signal changes no "

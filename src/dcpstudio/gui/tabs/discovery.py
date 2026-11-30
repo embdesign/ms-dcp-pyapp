@@ -38,15 +38,32 @@ from ...inventory import (
 )
 from ...model import DeviceIdentity, DiscoveryResult
 from ...presence import PresenceState, state_counts
-from ...services.discovery import DiscoveryConfig, IdentifyFilter
+from ...services.discovery import DiscoveryConfig, DiscoveryService, IdentifyFilter
+from ...services.get import GetService
+from ...services.rate_limit import RequestRateLimiter
+from ...services.write import WriteService
+from ...transport.base import DcpTransport, Readiness
 from ...transport.interfaces import enumerate_interfaces
 from ...validation import validate_station_name
-from ..workers import DiscoveryWorker
+from ..workers import DiscoveryWorker, MonitorWorker
 from .common import DEVICE_COLUMNS, DEVICE_LAST_SEEN_COLUMN, banner
 from .common import table_item as _item
 
 
 class DiscoveryTabMixin:
+    discovery_worker: DiscoveryWorker | None
+    monitor_worker: MonitorWorker | None
+    current_interface: InterfaceInfo | None
+    transport: DcpTransport | None
+    discovery_service: DiscoveryService | None
+    get_service: GetService | None
+    write_service: WriteService | None
+    request_limiter: RequestRateLimiter | None
+    last_readiness: Readiness | None
+    latest_discovery: DiscoveryResult | None
+    discovery_runs: list[DiscoveryResult]
+    discovery_cancel: threading.Event
+
     # True while the last started Identify pass was a complete Identify-All on
     # the selected NIC (no unicast MAC, no filter). Only such a pass may say
     # that a device did not answer; a targeted pass can only confirm presence.

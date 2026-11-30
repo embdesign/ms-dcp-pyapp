@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Slot
@@ -26,6 +27,7 @@ from ...html_render import esc
 from ...model import CapturedFrame, iso_utc
 from ...pcap_io import write_pcap
 from ...reporting import SENSITIVE_WARNING, report_filename
+from ...transport.base import Readiness
 from ...utils import hexdump
 from ..workers import PcapLoadWorker
 from .common import MAX_PACKET_ROWS, PACKET_COLUMNS, apply_mono_font, banner
@@ -33,6 +35,9 @@ from .common import table_item as _item
 
 
 class CaptureTabMixin:
+    pcap_worker: PcapLoadWorker | None
+    last_readiness: Readiness | None
+
     def _build_capture_tab(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
@@ -100,7 +105,7 @@ class CaptureTabMixin:
         return tab
 
     # ---------------------------------------------------------- capture flow
-    def _on_transport_frame(self, raw: bytes, timestamp, direction: str) -> None:
+    def _on_transport_frame(self, raw: bytes, timestamp: datetime, direction: str) -> None:
         if self.current_interface is None:
             return
         item = self.capture.add(raw, timestamp, direction, self.current_interface.id)
@@ -187,7 +192,7 @@ class CaptureTabMixin:
         self.packet_detail_label.setText("<br>".join(lines))
         self.packet_detail.setPlainText(hexdump(frame.raw))
 
-    def _toggle_dcp_only(self, *_args) -> None:
+    def _toggle_dcp_only(self, *_args: object) -> None:
         self._repopulate_packet_table()
 
     def _export_pcap(self) -> None:

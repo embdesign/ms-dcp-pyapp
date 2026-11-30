@@ -164,7 +164,7 @@ class ResetTabMixin:
         self._update_reset_mode()
         return scrollable(tab)
 
-    def _update_reset_mode(self, *_args) -> None:
+    def _update_reset_mode(self, *_args: object) -> None:
         mode = self.reset_mode_combo.currentData()
         if mode is None:
             self.reset_mode_description.setText("")

@@ -11,10 +11,11 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
+from datetime import datetime
 
 from ..config import AppConfig
 from ..logging_setup import EventLogger
-from ..model import DeviceIdentity, TestResult, utc_now
+from ..model import DeviceIdentity, DiscoveryResult, TestResult, utc_now
 from ..outcomes import TestStatus
 from ..safety import SafetyGate
 from ..services.discovery import DiscoveryService
@@ -67,10 +68,10 @@ class TestRunner(
         self.get_service = get_service
         self.write_service = write_service
         self.safety_gate = safety_gate or SafetyGate()
-        self.target = target
+        self.target: DeviceIdentity | None = target
         self.write_authorizations = dict(write_authorizations or {})
         self.write_parameters = dict(write_parameters or {})
-        self.latest_discovery = None
+        self.latest_discovery: DiscoveryResult | None = None
         self._callback_installed = (
             discovery_service is not None
             and get_service is not None
@@ -106,7 +107,11 @@ class TestRunner(
                 "TestRunner needs either no services (it builds them) or all of "
                 "discovery, Get and Write."
             )
-        return self.discovery_service, self.get_service, self.write_service
+        discovery = self.discovery_service
+        getter = self.get_service
+        writer = self.write_service
+        assert discovery is not None and getter is not None and writer is not None
+        return discovery, getter, writer
 
     def _discovery(self) -> DiscoveryService:
         return self._ensure_services()[0]
@@ -192,7 +197,7 @@ class TestRunner(
         status: TestStatus,
         detail: str,
         *,
-        started=None,
+        started: datetime | None = None,
         evidence: dict | None = None,
         warnings: list[str] | None = None,
     ) -> TestResult:

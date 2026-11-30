@@ -42,6 +42,14 @@ from .common import table_item as _item
 
 
 class DeviceTabMixin:
+    get_worker: GetWorker | None
+    signal_worker: SignalWorker | None
+    get_runs: list[GetResult]
+    latest_get_result: GetResult | None
+    selected_device: DeviceIdentity | None
+    get_cancel: threading.Event
+    signal_cancel: threading.Event
+
     def _build_device_tab(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)

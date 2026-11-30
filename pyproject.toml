@@ -72,8 +72,11 @@ source = ["dcpstudio"]
 branch = true
 
 [tool.mypy]
-# Incremental gate: the pure protocol/domain modules must stay typed. The
-# adapters (gui, cli, testrunner, transport) are added as they are cleaned up.
+# Incremental gate: the pure protocol/domain modules, the non-GUI adapters and
+# the Qt GUI are all typed. The tab mixins (gui/tabs/*.py) reference attributes
+# defined on MainWindow or sibling mixins, which mypy reports as attr-defined;
+# that single code is disabled for those modules only (see the overrides below)
+# while every other check still runs.
 python_version = "3.11"
 files = [
   "src/dcpstudio/codec.py",
@@ -88,7 +91,49 @@ files = [
   "src/dcpstudio/interfaces.py",
   "src/dcpstudio/monitor.py",
   "src/dcpstudio/services/correlation.py",
+  "src/dcpstudio/services/capture.py",
+  "src/dcpstudio/services/discovery.py",
+  "src/dcpstudio/services/get.py",
+  "src/dcpstudio/services/monitor.py",
+  "src/dcpstudio/services/rate_limit.py",
+  "src/dcpstudio/services/signal.py",
+  "src/dcpstudio/services/write.py",
+  "src/dcpstudio/transport/base.py",
+  "src/dcpstudio/transport/factory.py",
+  "src/dcpstudio/transport/interfaces.py",
+  "src/dcpstudio/transport/scapy_transport.py",
+  "src/dcpstudio/testrunner/cases.py",
+  "src/dcpstudio/testrunner/runner.py",
+  "src/dcpstudio/testrunner/handlers/",
+  "src/dcpstudio/cli.py",
+  "src/dcpstudio/config.py",
+  "src/dcpstudio/fixtures.py",
+  "src/dcpstudio/inventory.py",
+  "src/dcpstudio/logging_setup.py",
+  "src/dcpstudio/mock.py",
+  "src/dcpstudio/pcap_io.py",
+  "src/dcpstudio/presence.py",
+  "src/dcpstudio/reporting.py",
+  "src/dcpstudio/utils.py",
+  "src/dcpstudio/gui/app.py",
+  "src/dcpstudio/gui/confirmation.py",
+  "src/dcpstudio/gui/controller.py",
+  "src/dcpstudio/gui/main_window.py",
+  "src/dcpstudio/gui/presentation.py",
+  "src/dcpstudio/gui/workers.py",
+  "src/dcpstudio/gui/tabs/",
 ]
+
+[[tool.mypy.overrides]]
+# The tab mixins are mixed into MainWindow and reference attributes defined on
+# the window shell or on sibling mixins (e.g. self.event_log, self.device_table,
+# self._update_capture_controls), and pass ``self`` as the QWidget/QObject
+# parent to dialogs and workers. mypy cannot see that ``self`` is a QMainWindow
+# through the mixin pattern, so attr-defined and arg-type are disabled for the
+# mixin modules only; every other check (assignment, union-attr,
+# no-untyped-def, has-type, …) still runs.
+module = "dcpstudio.gui.tabs.*"
+disable_error_code = ["attr-defined", "arg-type"]
 warn_unused_configs = true
 warn_redundant_casts = true
 warn_unused_ignores = true

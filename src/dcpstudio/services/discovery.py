@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from ..codec import (
     IdentifyFilter,
@@ -129,7 +130,7 @@ class DiscoveryService:
             except Exception:
                 pass
 
-    def _record(self, pending: _Pending, **kwargs) -> None:
+    def _record(self, pending: _Pending, **kwargs: Any) -> None:
         pending.transactions.append(TransactionRecord(**kwargs))
 
     def process_frame(self, raw: bytes, timestamp: datetime, direction: str) -> None:

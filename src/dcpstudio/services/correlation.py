@@ -26,13 +26,16 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from typing import TypeVar
 
 from ..model import DcpFrame, TransactionRecord
 from ..outcomes import TransactionOutcome
 
 ProgressCallback = Callable[[str], None]
 ProgressText = Callable[[float], str]
-ExtraCheck = Callable[["PendingRequest", DcpFrame], str | None]
+
+_PendingT = TypeVar("_PendingT", bound="PendingRequest")
+ExtraCheck = Callable[[_PendingT, DcpFrame], str | None]
 
 _LOOP_INTERVAL_S = 0.05
 _PROGRESS_INTERVAL_S = 0.25
@@ -94,7 +97,7 @@ class PendingRequest:
 
 
 def decide_frame(
-    pending: PendingRequest,
+    pending: _PendingT,
     frame: DcpFrame,
     timestamp: datetime,
     *,
@@ -104,7 +107,7 @@ def decide_frame(
     service: str,
     event: str,
     duplicate_detail: str,
-    extra_check: ExtraCheck | None = None,
+    extra_check: ExtraCheck[_PendingT] | None = None,
 ) -> MatchResult | None:
     """Record frames that are *not* the first matching response.
 

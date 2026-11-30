@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+
 from ...constants import DEFAULT_POST_CHECK_WINDOW_S, SUPPORTED_RESET_MODES
-from ...model import TestResult
+from ...model import DeviceIdentity, TestResult
 from ...operations import (
     OperationSpec,
     confirmation_for,
@@ -15,13 +17,17 @@ from ...outcomes import TestStatus
 from ...services.write import (
     WriteConfig,
     WriteRequest,
+    WriteResult,
     identity_text,
     probe_target,
 )
 from ..cases import TestCase
+from ._base import HandlerSurface
 
 
-class WriteHandlersMixin:
+class WriteHandlersMixin(HandlerSurface):
+    target: DeviceIdentity | None
+
     def _write_config(self) -> WriteConfig:
         timeout_s = max(0.5, float(self.config.timeout_s))
         return WriteConfig(
@@ -91,7 +97,7 @@ class WriteHandlersMixin:
         if probe.device is not None:
             self.target = probe.device
 
-    def _write_outcome(self, case, result, *, reset: bool = False) -> TestResult:
+    def _write_outcome(self, case: TestCase, result: WriteResult, *, reset: bool = False) -> TestResult:
         # The next state-changing step must revalidate against the *current*
         # identity, so refresh it with one read-only Identify after a verified Set.
         if (
@@ -165,7 +171,7 @@ class WriteHandlersMixin:
             warnings=result.warnings,
         )
 
-    def _test_write_set_name(self, case, cancel_event) -> TestResult:
+    def _test_write_set_name(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)
@@ -191,7 +197,7 @@ class WriteHandlersMixin:
         result = self._writer().execute(request, cancel_event=cancel_event)
         return self._write_outcome(case, result)
 
-    def _test_write_set_ip(self, case, cancel_event) -> TestResult:
+    def _test_write_set_ip(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)
@@ -226,7 +232,7 @@ class WriteHandlersMixin:
         result = self._writer().execute(request, cancel_event=cancel_event)
         return self._write_outcome(case, result)
 
-    def _test_write_reset(self, case, cancel_event) -> TestResult:
+    def _test_write_reset(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)

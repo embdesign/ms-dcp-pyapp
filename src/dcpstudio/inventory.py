@@ -293,9 +293,9 @@ def compare_plan(
         return []
     by_mac = {_mac(device.mac): device for device in devices}
     by_name: dict[str, list[DeviceIdentity]] = {}
-    for device in devices:
-        if device.name_of_station:
-            by_name.setdefault(device.name_of_station, []).append(device)
+    for discovered in devices:
+        if discovered.name_of_station:
+            by_name.setdefault(discovered.name_of_station, []).append(discovered)
 
     findings: list[PlanFinding] = []
     matched: set[str] = set()
@@ -327,12 +327,13 @@ def compare_plan(
                 )
             )
             continue
-        matched.add(_mac(device.mac))
+        matched_device = device
+        matched.add(_mac(matched_device.mac))
         checks = (
-            (FINDING_NAME_MISMATCH, "NameOfStation", entry.name_of_station, device.name_of_station),
-            (FINDING_IP_MISMATCH, "IPv4 address", entry.ip_address, device.ip_address),
-            (FINDING_MASK_MISMATCH, "subnet mask", entry.subnet_mask, device.subnet_mask),
-            (FINDING_GATEWAY_MISMATCH, "gateway", entry.gateway, device.gateway),
+            (FINDING_NAME_MISMATCH, "NameOfStation", entry.name_of_station, matched_device.name_of_station),
+            (FINDING_IP_MISMATCH, "IPv4 address", entry.ip_address, matched_device.ip_address),
+            (FINDING_MASK_MISMATCH, "subnet mask", entry.subnet_mask, matched_device.subnet_mask),
+            (FINDING_GATEWAY_MISMATCH, "gateway", entry.gateway, matched_device.gateway),
         )
         for kind, label, expected, actual in checks:
             if not expected or _text(actual) == expected:
@@ -340,8 +341,8 @@ def compare_plan(
             findings.append(
                 PlanFinding(
                     kind,
-                    device.mac,
-                    f"{device.mac} advertises {label} {_text(actual) or '<not set>'!r}, "
+                    matched_device.mac,
+                    f"{matched_device.mac} advertises {label} {_text(actual) or '<not set>'!r}, "
                     f"plan expects {expected!r}.",
                 )
             )

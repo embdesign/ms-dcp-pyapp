@@ -36,7 +36,12 @@ from ...services.write import (
     WriteRequest,
     identity_text,
 )
-from ...validation import validate_dns_servers, validate_ip_suite, validate_station_name
+from ...validation import (
+    ValidationReport,
+    validate_dns_servers,
+    validate_ip_suite,
+    validate_station_name,
+)
 from ..confirmation import ConfirmationDialog
 from ..presentation import signal_result_html, write_result_html
 from ..workers import PostCheckWorker, WriteWorker
@@ -44,8 +49,16 @@ from .common import LEGACY_RESET_CHOICE
 
 
 class WriteFlowMixin:
+    write_worker: WriteWorker | None
+    post_check_worker: PostCheckWorker | None
+    write_runs: list[WriteResult]
+    latest_write_result: WriteResult | None
+    latest_reset_result: WriteResult | None
+    write_cancel: threading.Event
+    post_check_cancel: threading.Event
+
     # ----------------------------------------------------------- validation
-    def _set_validation_label(self, label: QLabel, report) -> None:
+    def _set_validation_label(self, label: QLabel, report: ValidationReport) -> None:
         label.setText(report.summary())
         label.setStyleSheet(
             "color:#155c38;font-weight:600;" if report.ok else "color:#8c1d12;font-weight:600;"

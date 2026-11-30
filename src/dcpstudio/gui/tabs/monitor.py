@@ -50,6 +50,10 @@ MONITOR_COLUMNS = (
 
 
 class MonitorTabMixin:
+    monitor_worker: MonitorWorker | None
+    latest_monitor: MonitorRun | None
+    monitor_cancel: threading.Event
+
     # ------------------------------------------------------------------ build
     def _build_monitor_tab(self) -> QWidget:
         tab = QWidget()

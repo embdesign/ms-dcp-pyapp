@@ -27,7 +27,7 @@ from .constants import (
     ServiceId,
     ServiceType,
 )
-from .model import utc_now
+from .model import DcpFrame, utc_now
 from .transport.base import BaseTransport, InterfaceInfo, Readiness
 from .transport.interfaces import MOCK_INTERFACE
 
@@ -190,7 +190,7 @@ class MockNetwork:
             return [self.build_set_response(targets[0], frame)]
         return []
 
-    def _identify_matches(self, frame, device: MockDeviceConfig) -> bool:
+    def _identify_matches(self, frame: DcpFrame, device: MockDeviceConfig) -> bool:
         selectors = list(frame.blocks)
         if not selectors:
             return True
@@ -230,7 +230,7 @@ class MockNetwork:
                 return False
         return True
 
-    def build_identify_response(self, device: MockDeviceConfig, request) -> bytes:
+    def build_identify_response(self, device: MockDeviceConfig, request: DcpFrame) -> bytes:
         blocks = self._identity_blocks(device)
         payload = b"".join(blocks)
         return self._response_frame(
@@ -242,7 +242,7 @@ class MockNetwork:
             payload=payload,
         )
 
-    def build_get_response(self, device: MockDeviceConfig, request) -> bytes:
+    def build_get_response(self, device: MockDeviceConfig, request: DcpFrame) -> bytes:
         blocks: list[bytes] = []
         for selector in request.blocks:
             encoded = self._get_block(device, selector.option, selector.suboption)
@@ -256,7 +256,7 @@ class MockNetwork:
             payload=b"".join(blocks),
         )
 
-    def build_set_rejection(self, device: MockDeviceConfig, request) -> bytes:
+    def build_set_rejection(self, device: MockDeviceConfig, request: DcpFrame) -> bytes:
         involved_option = request.blocks[0].option if request.blocks else 0
         involved_sub = request.blocks[0].suboption if request.blocks else 0
         block = encode_block(
@@ -273,7 +273,7 @@ class MockNetwork:
             payload=block,
         )
 
-    def build_set_response(self, device: MockDeviceConfig, request) -> bytes:
+    def build_set_response(self, device: MockDeviceConfig, request: DcpFrame) -> bytes:
         """Apply supported in-memory Set blocks and return Control/Response.
 
         The mock intentionally does not model persistence, reboot duration, or

@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from ..codec import build_get_request, extract_device_identity, new_xid, parse_frame
 from ..constants import (
@@ -27,7 +28,7 @@ from ..constants import (
     ServiceId,
     ServiceType,
 )
-from ..model import DcpFrame, GetResult, TransactionRecord, iso_utc, utc_now
+from ..model import DcpBlock, DcpFrame, GetResult, TransactionRecord, iso_utc, utc_now
 from ..outcomes import RequestState, TransactionOutcome
 from ..transport.base import CaptureNotStarted, DcpTransport, TransportError
 from .correlation import PendingRequest, decide_frame, wait_for_response
@@ -226,7 +227,7 @@ class GetService:
             except Exception:
                 pass
 
-    def _record(self, pending: PendingRequest, **kwargs) -> None:
+    def _record(self, pending: PendingRequest, **kwargs: Any) -> None:
         pending.transactions.append(TransactionRecord(**kwargs))
 
     # ------------------------------------------------------------- callbacks
@@ -292,7 +293,7 @@ class GetService:
             pending.notify_response()
 
     @staticmethod
-    def _block_errors(frame: DcpFrame):
+    def _block_errors(frame: DcpFrame) -> list[DcpBlock]:
         return [
             block
             for block in frame.blocks

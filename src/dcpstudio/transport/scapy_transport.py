@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from datetime import UTC, datetime
+from typing import Any
 
 from ..codec import pad_to_min_frame
 from ..constants import DCP_BPF_FILTER
@@ -83,8 +84,8 @@ class ScapyTransport(BaseTransport):
             self._sniffer = sniffer
             self._capturing = True
 
-    def _try_start(self, sniffer_cls, *, with_filter: bool, errors: list[str]):
-        kwargs = {
+    def _try_start(self, sniffer_cls: Any, *, with_filter: bool, errors: list[str]) -> Any:
+        kwargs: dict[str, Any] = {
             "iface": self.interface.id,
             "prn": self._on_packet,
             "store": False,
@@ -105,9 +106,9 @@ class ScapyTransport(BaseTransport):
                 self.filter_ok = with_filter
                 self.used_filter = DCP_BPF_FILTER if with_filter else ""
                 return sniffer
-            exc = getattr(sniffer, "exception", None)
-            if exc is not None:
-                errors.append(f"{'filtered' if with_filter else 'unfiltered'}: {exc}")
+            sniffer_exc = getattr(sniffer, "exception", None)
+            if sniffer_exc is not None:
+                errors.append(f"{'filtered' if with_filter else 'unfiltered'}: {sniffer_exc}")
                 try:
                     sniffer.stop(join=False)
                 except Exception:
@@ -139,7 +140,7 @@ class ScapyTransport(BaseTransport):
         if thread is not None:
             thread.join(timeout=2.0)
 
-    def _on_packet(self, pkt) -> None:
+    def _on_packet(self, pkt: Any) -> None:
         try:
             raw = bytes(pkt)
             timestamp = utc_now()

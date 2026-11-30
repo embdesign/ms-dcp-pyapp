@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import threading
+
 from ...model import TestResult
 from ...outcomes import TestStatus
+from ..cases import TestCase
+from ._base import HandlerSurface
 
 
-class EnvHandlersMixin:
-    def _test_env_interface(self, case, cancel_event) -> TestResult:
+class EnvHandlersMixin(HandlerSurface):
+    def _test_env_interface(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         iface = self.transport.interface
         evidence = {
             "name": iface.name,
@@ -33,7 +37,7 @@ class EnvHandlersMixin:
             case, TestStatus.PASSED, f"Interface {iface.name} ({iface.mac}) is usable", evidence=evidence
         )
 
-    def _test_env_readiness(self, case, cancel_event) -> TestResult:
+    def _test_env_readiness(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         readiness = self.transport.readiness()
         evidence = readiness.to_dict()
         if readiness.ready:
@@ -46,7 +50,7 @@ class EnvHandlersMixin:
             warnings=readiness.hints,
         )
 
-    def _test_env_capture(self, case, cancel_event) -> TestResult:
+    def _test_env_capture(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)

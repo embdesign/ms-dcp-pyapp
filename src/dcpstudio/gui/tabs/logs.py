@@ -20,7 +20,15 @@ from PySide6.QtWidgets import (
 )
 
 from ...config import AppConfig
-from ...model import LogRecordData, TransactionRecord, iso_utc
+from ...model import (
+    DiscoveryResult,
+    GetResult,
+    LogRecordData,
+    TestResult,
+    TransactionRecord,
+    WriteResult,
+    iso_utc,
+)
 from ...reporting import (
     KNOWN_LIMITATIONS,
     SENSITIVE_WARNING,
@@ -35,6 +43,11 @@ from .common import table_item as _item
 
 
 class LogsTabMixin:
+    latest_discovery: DiscoveryResult | None
+    latest_get_result: GetResult | None
+    latest_write_result: WriteResult | None
+    latest_reset_result: WriteResult | None
+
     def _build_logs_tab(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
@@ -265,7 +278,7 @@ class LogsTabMixin:
         self.latest_reset_result = None
         self.write_runs.clear()
         self.transactions.clear()
-        self.latest_tests = []
+        self.latest_tests: list[TestResult] = []
         self.event_log.clear()
         self.device_table.setRowCount(0)
         self.packet_table.setRowCount(0)

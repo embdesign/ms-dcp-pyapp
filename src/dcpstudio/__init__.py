@@ -10,10 +10,9 @@ from __future__ import annotations
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _distribution_version
 
-__all__ = ["__version__", "APP_NAME", "PHASE"]
+__all__ = ["__version__", "APP_NAME"]
 
 APP_NAME = "DCP Studio"
-PHASE = 4
 
 # `pyproject.toml` is the single source of truth for the version; never repeat
 # the number here. The fallback only applies to an interpreter that imported

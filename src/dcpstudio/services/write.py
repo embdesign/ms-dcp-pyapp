@@ -24,6 +24,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from ..codec import (
     build_factory_reset_legacy_request,
@@ -301,7 +302,7 @@ class WriteService:
                 pass
 
     @staticmethod
-    def _record(pending: _PendingWrite, **kwargs) -> None:
+    def _record(pending: _PendingWrite, **kwargs: Any) -> None:
         pending.transactions.append(TransactionRecord(**kwargs))
 
     # ------------------------------------------------------------- callbacks

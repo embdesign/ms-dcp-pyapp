@@ -11,6 +11,7 @@ import os
 import platform as _platform
 import sys
 from pathlib import Path
+from typing import Any
 
 # Re-exported for compatibility: these moved to the domain module
 # ``dcpstudio.interfaces`` so pure modules need not import the transport layer.
@@ -149,14 +150,14 @@ _IFF_LOOPBACK = 0x0008
 _IFF_RUNNING = 0x0040
 
 
-def _flag_int(iface: object) -> int | None:
+def _flag_int(iface: Any) -> int | None:
     try:
         return int(iface.flags)
     except (TypeError, ValueError, AttributeError):
         return None
 
 
-def _named_flag_set(iface: object) -> set[str] | None:
+def _named_flag_set(iface: Any) -> set[str] | None:
     """Return symbolic interface flags, e.g. ``{"UP", "RUNNING"}``.
 
     Windows/Npcap goes through libpcap, so Scapy exposes ``flags`` as a

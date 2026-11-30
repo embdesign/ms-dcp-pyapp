@@ -2,24 +2,31 @@
 
 from __future__ import annotations
 
+import threading
+from datetime import datetime
+
 from ...codec import build_get_request, parse_frame
 from ...constants import Option, ServiceId, ServiceType
 from ...mock import MockNetwork, MockTransport, default_mock_devices
-from ...model import TestResult, find_address_conflicts
+from ...model import DiscoveryResult, TestResult, find_address_conflicts
 from ...outcomes import TestStatus
 from ...services.discovery import DiscoveryConfig, DiscoveryService
 from ...services.get import GET_PRESETS, GetConfig
+from ..cases import TestCase
+from ._base import HandlerSurface
 
 
-class ProtocolHandlersMixin:
-    def _test_protocol_transaction_matching(self, case, cancel_event) -> TestResult:
+class ProtocolHandlersMixin(HandlerSurface):
+    latest_discovery: DiscoveryResult | None
+
+    def _test_protocol_transaction_matching(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         network = MockNetwork(default_mock_devices()[:1])
         transport = MockTransport(network)
         transport.start_capture()
         discovery = DiscoveryService(transport)
         seen_request: list[tuple[bytes, object]] = []
 
-        def listener(raw: bytes, ts, direction: str) -> None:
+        def listener(raw: bytes, ts: datetime, direction: str) -> None:
             if direction == "tx":
                 request = parse_frame(raw)
                 seen_request.append((raw, request))
@@ -58,7 +65,7 @@ class ProtocolHandlersMixin:
             evidence=evidence,
         )
 
-    def _test_protocol_get_offline(self, case, cancel_event) -> TestResult:
+    def _test_protocol_get_offline(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         device = default_mock_devices()[0]
         network = MockNetwork([device])
         request = build_get_request(
@@ -76,15 +83,21 @@ class ProtocolHandlersMixin:
             return self._result(case, TestStatus.FAILED, "Mock network returned no Get response")
         frame = parse_frame(responses[0])
         blocks = {(b.option, b.suboption): b for b in frame.blocks}
+
+        def block_value(option: int, suboption: int) -> bytes | None:
+            block = blocks.get((option, suboption))
+            return block.value if block is not None else None
+
+        ip_value = block_value(1, 2)
+        name_value = block_value(2, 2)
+        device_id_value = block_value(2, 3)
         checks = {
             "service": frame.service_id == int(ServiceId.GET)
             and frame.service_type == int(ServiceType.RESPONSE_SUCCESS),
-            "ip": len(blocks.get((1, 2)).value) == 12 if blocks.get((1, 2)) else False,
-            "name": blocks.get((2, 2)).value == b"line-01.conveyor"
-            if blocks.get((2, 2))
-            else False,
-            "device_id": blocks.get((2, 3)).value == b"\x00\x2a\x01\x01"
-            if blocks.get((2, 3))
+            "ip": len(ip_value) == 12 if ip_value is not None else False,
+            "name": name_value == b"line-01.conveyor" if name_value is not None else False,
+            "device_id": device_id_value == b"\x00\x2a\x01\x01"
+            if device_id_value is not None
             else False,
         }
         if all(checks.values()):
@@ -101,7 +114,7 @@ class ProtocolHandlersMixin:
             evidence={"checks": checks},
         )
 
-    def _test_protocol_identify_discovery(self, case, cancel_event) -> TestResult:
+    def _test_protocol_identify_discovery(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)
@@ -140,7 +153,7 @@ class ProtocolHandlersMixin:
             warnings=result.warnings,
         )
 
-    def _test_protocol_identity_completeness(self, case, cancel_event) -> TestResult:
+    def _test_protocol_identity_completeness(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)
@@ -215,7 +228,7 @@ class ProtocolHandlersMixin:
             warnings=warnings,
         )
 
-    def _test_protocol_address_conflicts(self, case, cancel_event) -> TestResult:
+    def _test_protocol_address_conflicts(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)
@@ -272,7 +285,7 @@ class ProtocolHandlersMixin:
             evidence=evidence,
         )
 
-    def _test_protocol_unicast_identify(self, case, cancel_event) -> TestResult:
+    def _test_protocol_unicast_identify(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)
@@ -330,7 +343,7 @@ class ProtocolHandlersMixin:
             evidence=evidence,
         )
 
-    def _test_protocol_get_live(self, case, cancel_event) -> TestResult:
+    def _test_protocol_get_live(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)
@@ -438,7 +451,7 @@ class ProtocolHandlersMixin:
             warnings=result.warnings,
         )
 
-    def _test_protocol_identity_before_after(self, case, cancel_event) -> TestResult:
+    def _test_protocol_identity_before_after(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)
@@ -479,7 +492,7 @@ class ProtocolHandlersMixin:
             }
             for d in after.devices
         }
-        evidence = {"before": before_map, "after": after_map}
+        evidence: dict[str, object] = {"before": before_map, "after": after_map}
         if not before_map or not after_map:
             return self._result(
                 case,
@@ -508,12 +521,12 @@ class ProtocolHandlersMixin:
             evidence=evidence,
         )
 
-    def _test_protocol_repeat_discovery(self, case, cancel_event) -> TestResult:
+    def _test_protocol_repeat_discovery(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
             return self._result(case, TestStatus.FAILED, message)
-        snapshots = []
-        results = []
+        snapshots: list[dict[str, object]] = []
+        results: list[DiscoveryResult] = []
         discovery = self._discovery()
         for round_index in range(3):
             if cancel_event.is_set():
@@ -571,7 +584,7 @@ class ProtocolHandlersMixin:
             evidence={"rounds": snapshots},
         )
 
-    def _test_protocol_response_times(self, case, cancel_event) -> TestResult:
+    def _test_protocol_response_times(self, case: TestCase, cancel_event: threading.Event) -> TestResult:
         result = self.latest_discovery
         if result is None or not result.devices:
             return self._result(

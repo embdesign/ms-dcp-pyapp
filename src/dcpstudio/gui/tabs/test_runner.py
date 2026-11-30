@@ -44,6 +44,10 @@ from .common import table_item as _item
 class TestRunnerTabMixin:
     """Test catalogue grouped by category, with read/write validation suites."""
 
+    test_worker: TestWorker | None
+    latest_tests: list[TestResult]
+    test_cancel: threading.Event
+
     # One role on every checkable cell: ("group", category) or ("test", test_id).
     _TEST_ROLE = Qt.ItemDataRole.UserRole
 
@@ -216,11 +220,13 @@ class TestRunnerTabMixin:
                     self.test_table.setItem(group_row, column, item)
                 count_text = f"{len(cases)} test" + ("" if len(cases) == 1 else "s")
                 title_item = self.test_table.item(group_row, 1)
+                assert title_item is not None
                 title_item.setText(f"{category} ({count_text})")
                 title_font = title_item.font()
                 title_font.setBold(True)
                 title_item.setFont(title_font)
                 note_item = self.test_table.item(group_row, 4)
+                assert note_item is not None
                 note_item.setText(note)
                 note_font = note_item.font()
                 note_font.setItalic(True)
@@ -253,14 +259,14 @@ class TestRunnerTabMixin:
                     self.test_table.setItem(row, 4, _item(description))
                     if not case.implemented:
                         for column in range(1, 5):
-                            self.test_table.item(row, column).setForeground(
-                                disabled_foreground
-                            )
+                            cell = self.test_table.item(row, column)
+                            assert cell is not None
+                            cell.setForeground(disabled_foreground)
                     elif not case.default_enabled:
                         for column in range(1, 5):
-                            self.test_table.item(row, column).setForeground(
-                                guarded_foreground
-                            )
+                            cell = self.test_table.item(row, column)
+                            assert cell is not None
+                            cell.setForeground(guarded_foreground)
                     self._test_row_by_id[case.test_id] = row
                 self._rows_by_category[category] = rows
                 self._group_row_by_category[category] = group_row

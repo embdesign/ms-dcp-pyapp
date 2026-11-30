@@ -23,7 +23,7 @@ import json
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from . import APP_NAME, __version__
 from .codec import IdentifyFilter, parse_mac
@@ -45,12 +45,13 @@ from .inventory import (
     parse_plan_csv,
 )
 from .logging_setup import EventLogger
-from .model import DeviceIdentity, DiscoveryResult, GetResult, WriteResult, iso_utc
+from .model import DcpBlock, DeviceIdentity, DiscoveryResult, GetResult, WriteResult, iso_utc
 from .monitor import (
     MAX_MONITOR_CYCLES,
     MAX_MONITOR_INTERVAL_S,
     MIN_MONITOR_INTERVAL_S,
     MonitorConfig,
+    MonitorCycle,
     MonitorRun,
 )
 from .operations import (
@@ -323,13 +324,13 @@ class _Session:
         self.transport.start_capture()
         return self
 
-    def __exit__(self, exc_type, exc, tb) -> bool:
+    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: Any) -> Literal[False]:
         self._services.close()
         return False
 
 
 # ---------------------------------------------------------------- formatting
-def _block_value_text(block) -> str:
+def _block_value_text(block: DcpBlock) -> str:
     raw = block.value
     if not raw:
         return "<empty>"
@@ -678,7 +679,7 @@ def _cmd_monitor(args: argparse.Namespace) -> int:
     interface = _resolve_interface(args.interface)
     quiet = bool(getattr(args, "quiet", False))
 
-    def on_cycle(cycle) -> None:
+    def on_cycle(cycle: MonitorCycle) -> None:
         if quiet or args.json:
             return
         print(

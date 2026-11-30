@@ -81,6 +81,20 @@ class ResponseVerdict(StrEnum):
     UNMATCHED = "unmatched"
 
 
+class TestStatus(StrEnum):
+    """Verdict of one functional-test case.
+
+    This is a separate vocabulary from the transaction/verification states
+    above: it is the test-runner's own verdict, not a DCP wire outcome. A
+    timeout or an unanswered request is ``inconclusive``, never ``failed``.
+    """
+
+    PASSED = "passed"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+    INCONCLUSIVE = "inconclusive"
+
+
 GET_STATE_TEXT: dict[str, str] = {
     RequestState.PENDING: "Pending",
     RequestState.RESPONSE_RECEIVED: "Get response received",

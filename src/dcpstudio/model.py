@@ -22,6 +22,7 @@ from .outcomes import (
     PostCheckState,
     RequestState,
     ResponseVerdict,
+    TestStatus,
     Verification,
     discovery_outcome_text,
     get_outcome_text,
@@ -751,7 +752,7 @@ class TestResult:
     test_id: str
     name: str
     category: str
-    status: str  # passed | failed | skipped | inconclusive
+    status: TestStatus
     detail: str
     started_at: datetime
     duration_ms: float

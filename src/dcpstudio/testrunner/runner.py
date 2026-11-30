@@ -15,6 +15,7 @@ from collections.abc import Callable
 from ..config import AppConfig
 from ..logging_setup import EventLogger
 from ..model import DeviceIdentity, TestResult, utc_now
+from ..outcomes import TestStatus
 from ..safety import SafetyGate
 from ..services.discovery import DiscoveryService
 from ..services.get import GetService
@@ -151,7 +152,7 @@ class TestRunner(
                     test_id=case.test_id,
                     name=case.name,
                     category=case.category,
-                    status="skipped",
+                    status=TestStatus.SKIPPED,
                     detail=(
                         "Not implemented in this build. Disabled by design; it "
                         "cannot be selected and no DCP request is transmitted."
@@ -168,7 +169,7 @@ class TestRunner(
                 test_id=case.test_id,
                 name=case.name,
                 category=case.category,
-                status="failed",
+                status=TestStatus.FAILED,
                 detail=f"Test raised {type(exc).__name__}: {exc}",
                 started_at=started,
                 duration_ms=round((time.monotonic() - t0) * 1000.0, 3),
@@ -177,7 +178,7 @@ class TestRunner(
         result.duration_ms = round((time.monotonic() - t0) * 1000.0, 3)
         if self.event_log:
             self.event_log.log(
-                "INFO" if result.status == "passed" else "WARNING",
+                "INFO" if result.status == TestStatus.PASSED else "WARNING",
                 "test.result",
                 f"{case.test_id}: {result.status}",
                 result.to_dict(),
@@ -188,7 +189,7 @@ class TestRunner(
     def _result(
         self,
         case: TestCase,
-        status: str,
+        status: TestStatus,
         detail: str,
         *,
         started=None,

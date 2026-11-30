@@ -20,6 +20,7 @@ from ...constants import (
 )
 from ...fixtures import get_fixture
 from ...model import TestResult, utc_now
+from ...outcomes import TestStatus
 from ...pcap_io import analyze_pcap, write_pcap
 
 
@@ -30,7 +31,7 @@ class ParserHandlersMixin:
         identity = extract_device_identity(frame)
         if identity is None:
             return self._result(
-                case, "failed", "Fixture was not recognized as an Identify response"
+                case, TestStatus.FAILED, "Fixture was not recognized as an Identify response"
             )
         checks = {
             "name": identity.name_of_station == "line-01.conveyor",
@@ -44,11 +45,11 @@ class ParserHandlersMixin:
         evidence = {"checks": checks, "identity": identity.to_dict()}
         if all(checks.values()):
             return self._result(
-                case, "passed", "All fixture fields decoded correctly", evidence=evidence
+                case, TestStatus.PASSED, "All fixture fields decoded correctly", evidence=evidence
             )
         failed = [name for name, ok in checks.items() if not ok]
         return self._result(
-            case, "failed", "Fixture field mismatch: " + ", ".join(failed), evidence=evidence
+            case, TestStatus.FAILED, "Fixture field mismatch: " + ", ".join(failed), evidence=evidence
         )
 
     def _test_parser_malformed(self, case, cancel_event) -> TestResult:
@@ -68,7 +69,7 @@ class ParserHandlersMixin:
             except Exception as exc:
                 return self._result(
                     case,
-                    "failed",
+                    TestStatus.FAILED,
                     f"Parser raised on {name}: {type(exc).__name__}: {exc}",
                     evidence=outcomes,
                 )
@@ -76,20 +77,20 @@ class ParserHandlersMixin:
         if not truncated["warnings"]:
             return self._result(
                 case,
-                "failed",
+                TestStatus.FAILED,
                 "Malformed block length did not produce a warning",
                 evidence=outcomes,
             )
         if outcomes["profinet_rt_non_dcp"]["kind"] != "profinet_other":
             return self._result(
                 case,
-                "failed",
+                TestStatus.FAILED,
                 "Non-DCP PROFINET frame was not distinguished from DCP",
                 evidence=outcomes,
             )
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             "Truncated/malformed frames parsed defensively without exceptions",
             evidence=outcomes,
         )
@@ -114,10 +115,10 @@ class ParserHandlersMixin:
             count = write_pcap(path, [frame])
             records = analyze_pcap(path)
         if count != 1 or len(records) != 1 or records[0].raw != raw:
-            return self._result(case, "failed", "PCAP roundtrip byte comparison failed")
+            return self._result(case, TestStatus.FAILED, "PCAP roundtrip byte comparison failed")
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             "PCAP write/read roundtrip preserved the frame",
             evidence={
                 "records": len(records),
@@ -163,10 +164,10 @@ class ParserHandlersMixin:
             if "Reserved block error" in entry["text"]:
                 failures.append(f"error 0x{code:02x} has no documented text")
         if failures:
-            return self._result(case, "failed", "; ".join(failures), evidence=outcomes)
+            return self._result(case, TestStatus.FAILED, "; ".join(failures), evidence=outcomes)
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             "All documented Control/Response block errors decoded",
             evidence=outcomes,
         )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ...model import TestResult
+from ...outcomes import TestStatus
 
 
 class EnvHandlersMixin:
@@ -16,30 +17,30 @@ class EnvHandlersMixin:
             "kind": iface.kind,
         }
         if not iface.mac:
-            return self._result(case, "failed", "Interface has no MAC address", evidence=evidence)
+            return self._result(case, TestStatus.FAILED, "Interface has no MAC address", evidence=evidence)
         if iface.is_loopback:
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 "Loopback interface cannot reach a physical PROFINET segment",
                 evidence=evidence,
             )
         if iface.is_up is False:
             return self._result(
-                case, "inconclusive", "Interface link is down", evidence=evidence
+                case, TestStatus.INCONCLUSIVE, "Interface link is down", evidence=evidence
             )
         return self._result(
-            case, "passed", f"Interface {iface.name} ({iface.mac}) is usable", evidence=evidence
+            case, TestStatus.PASSED, f"Interface {iface.name} ({iface.mac}) is usable", evidence=evidence
         )
 
     def _test_env_readiness(self, case, cancel_event) -> TestResult:
         readiness = self.transport.readiness()
         evidence = readiness.to_dict()
         if readiness.ready:
-            return self._result(case, "passed", readiness.message, evidence=evidence)
+            return self._result(case, TestStatus.PASSED, readiness.message, evidence=evidence)
         return self._result(
             case,
-            "failed",
+            TestStatus.FAILED,
             readiness.message,
             evidence=evidence,
             warnings=readiness.hints,
@@ -48,12 +49,12 @@ class EnvHandlersMixin:
     def _test_env_capture(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         if not self.transport.is_capturing:
-            return self._result(case, "failed", "Capture did not enter the running state")
+            return self._result(case, TestStatus.FAILED, "Capture did not enter the running state")
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             f"{message}; passive capture is running on {self.transport.interface.name}",
             evidence={"interface": self.transport.interface.id},
         )

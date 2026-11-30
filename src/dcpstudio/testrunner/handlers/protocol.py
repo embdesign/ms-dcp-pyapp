@@ -6,6 +6,7 @@ from ...codec import build_get_request, parse_frame
 from ...constants import Option, ServiceId, ServiceType
 from ...mock import MockNetwork, MockTransport, default_mock_devices
 from ...model import TestResult, find_address_conflicts
+from ...outcomes import TestStatus
 from ...services.discovery import DiscoveryConfig, DiscoveryService
 from ...services.get import GET_PRESETS, GetConfig
 
@@ -39,20 +40,20 @@ class ProtocolHandlersMixin:
         if result.unmatched_responses != 1:
             return self._result(
                 case,
-                "failed",
+                TestStatus.FAILED,
                 f"Expected 1 unrelated response, observed {result.unmatched_responses}",
                 evidence=evidence,
             )
         if len(result.devices) != 1:
             return self._result(
                 case,
-                "failed",
+                TestStatus.FAILED,
                 "Matching response was not attributed to a device",
                 evidence=evidence,
             )
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             "Wrong-Xid response ignored; matching response correlated correctly",
             evidence=evidence,
         )
@@ -72,7 +73,7 @@ class ProtocolHandlersMixin:
         )
         responses = network.handle_request(request)
         if not responses:
-            return self._result(case, "failed", "Mock network returned no Get response")
+            return self._result(case, TestStatus.FAILED, "Mock network returned no Get response")
         frame = parse_frame(responses[0])
         blocks = {(b.option, b.suboption): b for b in frame.blocks}
         checks = {
@@ -89,13 +90,13 @@ class ProtocolHandlersMixin:
         if all(checks.values()):
             return self._result(
                 case,
-                "passed",
+                TestStatus.PASSED,
                 "Multi-block Get request/response decoded correctly (offline mock)",
                 evidence={"checks": checks, "response_hex": responses[0].hex()},
             )
         return self._result(
             case,
-            "failed",
+            TestStatus.FAILED,
             "Get decode mismatch: " + ", ".join(k for k, v in checks.items() if not v),
             evidence={"checks": checks},
         )
@@ -103,7 +104,7 @@ class ProtocolHandlersMixin:
     def _test_protocol_identify_discovery(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         discovery = self._discovery()
         config = DiscoveryConfig(
             timeout_s=self.config.timeout_s,
@@ -115,9 +116,9 @@ class ProtocolHandlersMixin:
         self.latest_discovery = result
         evidence = result.to_dict()
         if result.error:
-            return self._result(case, "failed", result.error, evidence=evidence)
+            return self._result(case, TestStatus.FAILED, result.error, evidence=evidence)
         if result.cancelled:
-            return self._result(case, "skipped", "Cancelled by user", evidence=evidence)
+            return self._result(case, TestStatus.SKIPPED, "Cancelled by user", evidence=evidence)
         in_window = [
             d
             for d in result.devices
@@ -126,14 +127,14 @@ class ProtocolHandlersMixin:
         if not in_window:
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 "No matching response observed. Absence is not proof that no device exists.",
                 evidence=evidence,
                 warnings=result.warnings,
             )
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             f"{len(in_window)} device(s) responded to Identify",
             evidence=evidence,
             warnings=result.warnings,
@@ -142,7 +143,7 @@ class ProtocolHandlersMixin:
     def _test_protocol_identity_completeness(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         discovery = self._discovery()
         base_config = DiscoveryConfig(
             timeout_s=self.config.timeout_s,
@@ -155,7 +156,7 @@ class ProtocolHandlersMixin:
                 base_config, cancel_event=cancel_event
             )
         if self.latest_discovery.cancelled:
-            return self._result(case, "skipped", "Cancelled during discovery")
+            return self._result(case, TestStatus.SKIPPED, "Cancelled during discovery")
         devices = [
             device
             for device in self.latest_discovery.devices
@@ -164,7 +165,7 @@ class ProtocolHandlersMixin:
         if not devices:
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 "No device responded to Identify; there is nothing to validate.",
                 evidence={"discovery": self.latest_discovery.to_dict()},
             )
@@ -197,7 +198,7 @@ class ProtocolHandlersMixin:
         if missing:
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 f"Identity is incomplete for {len(missing)} device(s): "
                 + "; ".join(missing)
                 + ". Reported as an observation, not as a defect.",
@@ -206,7 +207,7 @@ class ProtocolHandlersMixin:
             )
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             f"{len(devices)} device(s) advertise DeviceProperties and their supported "
             "options"
             + (f"; {len(warnings)} name/IP observation(s)" if warnings else ""),
@@ -217,7 +218,7 @@ class ProtocolHandlersMixin:
     def _test_protocol_address_conflicts(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         discovery = self._discovery()
         base_config = DiscoveryConfig(
             timeout_s=self.config.timeout_s,
@@ -230,7 +231,7 @@ class ProtocolHandlersMixin:
                 base_config, cancel_event=cancel_event
             )
         if self.latest_discovery.cancelled:
-            return self._result(case, "skipped", "Cancelled during discovery")
+            return self._result(case, TestStatus.SKIPPED, "Cancelled during discovery")
         devices = [
             device
             for device in self.latest_discovery.devices
@@ -239,7 +240,7 @@ class ProtocolHandlersMixin:
         if not devices:
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 "No device responded to Identify; there is nothing to compare.",
                 evidence={"discovery": self.latest_discovery.to_dict()},
             )
@@ -258,7 +259,7 @@ class ProtocolHandlersMixin:
         if conflicts:
             return self._result(
                 case,
-                "failed",
+                TestStatus.FAILED,
                 f"{len(conflicts)} duplicate address(es) on the segment: "
                 + "; ".join(conflict.detail for conflict in conflicts)
                 + ". Fix the assignment before commissioning further.",
@@ -266,7 +267,7 @@ class ProtocolHandlersMixin:
             )
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             f"{len(devices)} device(s) advertise unique NameOfStation and IPv4 values",
             evidence=evidence,
         )
@@ -274,7 +275,7 @@ class ProtocolHandlersMixin:
     def _test_protocol_unicast_identify(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         discovery = self._discovery()
         base_config = DiscoveryConfig(
             timeout_s=self.config.timeout_s,
@@ -289,11 +290,11 @@ class ProtocolHandlersMixin:
                     base_config, cancel_event=cancel_event
                 )
             if self.latest_discovery.cancelled:
-                return self._result(case, "skipped", "Cancelled by user")
+                return self._result(case, TestStatus.SKIPPED, "Cancelled by user")
             if not self.latest_discovery.devices:
                 return self._result(
                     case,
-                    "inconclusive",
+                    TestStatus.INCONCLUSIVE,
                     "No device is available for a unicast Identify; run multicast "
                     "discovery first or select a device.",
                     evidence={"multicast": self.latest_discovery.to_dict()},
@@ -316,7 +317,7 @@ class ProtocolHandlersMixin:
         if not in_window:
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 "The device did not answer unicast Identify. This is device-dependent and "
                 "is not evidence that the tool or device is broken.",
                 evidence=evidence,
@@ -324,7 +325,7 @@ class ProtocolHandlersMixin:
             )
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             f"Device {target.mac} answered unicast Identify",
             evidence=evidence,
         )
@@ -332,7 +333,7 @@ class ProtocolHandlersMixin:
     def _test_protocol_get_live(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         discovery, getter, _ = self._ensure_services()
         base_config = DiscoveryConfig(
             timeout_s=self.config.timeout_s,
@@ -347,11 +348,11 @@ class ProtocolHandlersMixin:
                     base_config, cancel_event=cancel_event
                 )
             if self.latest_discovery.cancelled:
-                return self._result(case, "skipped", "Cancelled during discovery")
+                return self._result(case, TestStatus.SKIPPED, "Cancelled during discovery")
             if not self.latest_discovery.devices:
                 return self._result(
                     case,
-                    "inconclusive",
+                    TestStatus.INCONCLUSIVE,
                     "No device is available for a live Get; discovery observed no "
                     "response and no device is selected.",
                     evidence={"discovery": self.latest_discovery.to_dict()},
@@ -369,11 +370,11 @@ class ProtocolHandlersMixin:
         )
         evidence = {"target": target.mac, "get": result.to_dict()}
         if result.state == "cancelled":
-            return self._result(case, "skipped", "Cancelled during Get", evidence=evidence)
+            return self._result(case, TestStatus.SKIPPED, "Cancelled during Get", evidence=evidence)
         if result.state == "no_response":
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 "No matching Get response was observed. This does not prove that the "
                 "device does not support Get.",
                 evidence=evidence,
@@ -382,7 +383,7 @@ class ProtocolHandlersMixin:
         if result.state == "service_not_supported":
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 "The device reports DCP Get as unsupported.",
                 evidence=evidence,
                 warnings=result.warnings,
@@ -390,7 +391,7 @@ class ProtocolHandlersMixin:
         if result.block_errors:
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 f"{len(result.block_errors)} requested block(s) were rejected; "
                 "this is reported as a DCP block error, not a transport failure.",
                 evidence=evidence,
@@ -399,7 +400,7 @@ class ProtocolHandlersMixin:
         if not result.blocks:
             return self._result(
                 case,
-                "failed",
+                TestStatus.FAILED,
                 "Get response contained no blocks despite a success ServiceType.",
                 evidence=evidence,
             )
@@ -423,14 +424,14 @@ class ProtocolHandlersMixin:
         if all(checks.values()):
             return self._result(
                 case,
-                "passed",
+                TestStatus.PASSED,
                 f"Read-only Get received {len(result.blocks)} block(s) from {target.mac}",
                 evidence=evidence,
                 warnings=result.warnings,
             )
         return self._result(
             case,
-            "inconclusive",
+            TestStatus.INCONCLUSIVE,
             "Get responded, but not all identity fields matched the earlier discovery: "
             + ", ".join(k for k, v in checks.items() if not v),
             evidence=evidence,
@@ -440,7 +441,7 @@ class ProtocolHandlersMixin:
     def _test_protocol_identity_before_after(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         discovery = self._discovery()
         config = DiscoveryConfig(
             timeout_s=self.config.timeout_s,
@@ -450,10 +451,10 @@ class ProtocolHandlersMixin:
         )
         before = discovery.discover(config, cancel_event=cancel_event)
         if before.cancelled:
-            return self._result(case, "skipped", "Cancelled before the second discovery")
+            return self._result(case, TestStatus.SKIPPED, "Cancelled before the second discovery")
         after = discovery.discover(config, cancel_event=cancel_event)
         if after.cancelled:
-            return self._result(case, "skipped", "Cancelled before the comparison")
+            return self._result(case, TestStatus.SKIPPED, "Cancelled before the comparison")
         before_map = {
             d.mac: {
                 "name": d.name_of_station,
@@ -482,7 +483,7 @@ class ProtocolHandlersMixin:
         if not before_map or not after_map:
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 "A device did not respond in both read-only observations.",
                 evidence=evidence,
             )
@@ -495,14 +496,14 @@ class ProtocolHandlersMixin:
         if changes:
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 f"Identity changed for {len(changes)} device(s) between two read-only "
                 "observations (no configuration was performed by this tool).",
                 evidence=evidence,
             )
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             f"Identity stable for {len(before_map)} device(s) across two paced observations",
             evidence=evidence,
         )
@@ -510,7 +511,7 @@ class ProtocolHandlersMixin:
     def _test_protocol_repeat_discovery(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         snapshots = []
         results = []
         discovery = self._discovery()
@@ -518,7 +519,7 @@ class ProtocolHandlersMixin:
             if cancel_event.is_set():
                 return self._result(
                     case,
-                    "skipped",
+                    TestStatus.SKIPPED,
                     f"Cancelled before round {round_index + 1}",
                     evidence={"rounds": snapshots},
                 )
@@ -552,20 +553,20 @@ class ProtocolHandlersMixin:
         if not any(sets):
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 "No devices responded in any round",
                 evidence={"rounds": snapshots},
             )
         if len(set(sets)) == 1:
             return self._result(
                 case,
-                "passed",
+                TestStatus.PASSED,
                 f"Device set stable across 3 paced discoveries ({len(sets[0])} device(s))",
                 evidence={"rounds": snapshots},
             )
         return self._result(
             case,
-            "inconclusive",
+            TestStatus.INCONCLUSIVE,
             "Device set changed between rounds; check link stability and multicast filtering",
             evidence={"rounds": snapshots},
         )
@@ -575,12 +576,12 @@ class ProtocolHandlersMixin:
         if result is None or not result.devices:
             return self._result(
                 case,
-                "skipped",
+                TestStatus.SKIPPED,
                 "Run 'Multicast Identify discovery' first; no response-time samples are available.",
             )
         times = [d.response_time_ms for d in result.devices if d.response_time_ms is not None]
         if not times:
-            return self._result(case, "skipped", "Responses did not contain timing samples")
+            return self._result(case, TestStatus.SKIPPED, "Responses did not contain timing samples")
         evidence = {
             "samples": len(times),
             "min_ms": min(times),
@@ -589,7 +590,7 @@ class ProtocolHandlersMixin:
         }
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             f"{len(times)} response time sample(s): min {min(times):.3f} ms, "
             f"max {max(times):.3f} ms (measurement only, no SLA)",
             evidence=evidence,

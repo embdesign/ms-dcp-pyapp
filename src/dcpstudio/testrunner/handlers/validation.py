@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ...model import TestResult
+from ...outcomes import TestStatus
 from ...validation import validate_ip_suite, validate_station_name
 
 
@@ -20,10 +21,10 @@ class ValidationHandlersMixin:
             if report.ok:
                 failures.append(f"invalid name accepted: {name!r}")
         if failures:
-            return self._result(case, "failed", "; ".join(failures))
+            return self._result(case, TestStatus.FAILED, "; ".join(failures))
         return self._result(
             case,
-            "passed",
+            TestStatus.PASSED,
             "Station-name validation matches the documented PROFINET rules",
             evidence={"valid": valid, "invalid": invalid},
         )
@@ -44,11 +45,11 @@ class ValidationHandlersMixin:
         }
         if all(checks.values()):
             return self._result(
-                case, "passed", "IPv4 suite validation behaves as documented", evidence=checks
+                case, TestStatus.PASSED, "IPv4 suite validation behaves as documented", evidence=checks
             )
         return self._result(
             case,
-            "failed",
+            TestStatus.FAILED,
             "IPv4 validation mismatch: " + ", ".join(k for k, v in checks.items() if not v),
             evidence=checks,
         )

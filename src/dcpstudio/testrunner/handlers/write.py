@@ -11,6 +11,7 @@ from ...operations import (
     set_ip_spec,
     set_name_spec,
 )
+from ...outcomes import TestStatus
 from ...services.write import (
     WriteConfig,
     WriteRequest,
@@ -105,16 +106,16 @@ class WriteHandlersMixin:
             if result.transmitted:
                 return self._result(
                     case,
-                    "inconclusive",
+                    TestStatus.INCONCLUSIVE,
                     "Cancelled after the state-changing frame was transmitted; outcome unknown.",
                     evidence=evidence,
                     warnings=result.warnings,
                 )
-            return self._result(case, "skipped", "Cancelled by user", evidence=evidence)
+            return self._result(case, TestStatus.SKIPPED, "Cancelled by user", evidence=evidence)
         if result.state in ("blocked", "target_unverified"):
             return self._result(
                 case,
-                "skipped",
+                TestStatus.SKIPPED,
                 result.error or "Safety checks blocked transmission.",
                 evidence=evidence,
                 warnings=result.warnings,
@@ -126,7 +127,7 @@ class WriteHandlersMixin:
                     warnings.append(result.post_check_detail)
                 return self._result(
                     case,
-                    "inconclusive",
+                    TestStatus.INCONCLUSIVE,
                     "Reset was acknowledged, but acknowledgement is not proof of completion. "
                     "The post-check proves reachability only; erased scope is vendor-dependent.",
                     evidence=evidence,
@@ -135,7 +136,7 @@ class WriteHandlersMixin:
             if result.verification == "verified":
                 return self._result(
                     case,
-                    "passed",
+                    TestStatus.PASSED,
                     f"{result.operation_text} acknowledged and independently read back",
                     evidence=evidence,
                     warnings=result.warnings,
@@ -143,14 +144,14 @@ class WriteHandlersMixin:
             if result.verification == "mismatch":
                 return self._result(
                     case,
-                    "failed",
+                    TestStatus.FAILED,
                     f"{result.operation_text} was acknowledged, but read-back did not match.",
                     evidence=evidence,
                     warnings=result.warnings,
                 )
             return self._result(
                 case,
-                "inconclusive",
+                TestStatus.INCONCLUSIVE,
                 f"{result.operation_text} was acknowledged, but independent verification "
                 "was inconclusive.",
                 evidence=evidence,
@@ -158,7 +159,7 @@ class WriteHandlersMixin:
             )
         return self._result(
             case,
-            "inconclusive",
+            TestStatus.INCONCLUSIVE,
             f"{result.operation_text}: {result.outcome_text}",
             evidence=evidence,
             warnings=result.warnings,
@@ -167,12 +168,12 @@ class WriteHandlersMixin:
     def _test_write_set_name(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         params = self.write_parameters.get(case.test_id, {})
         name = params.get("name")
         if name is None:
             return self._result(
-                case, "skipped", "No NameOfStation test value was supplied by the caller."
+                case, TestStatus.SKIPPED, "No NameOfStation test value was supplied by the caller."
             )
         permanent = bool(params.get("permanent", False))
         request, reason = self._prepare_guarded_write(
@@ -186,20 +187,20 @@ class WriteHandlersMixin:
             ),
         )
         if request is None:
-            return self._result(case, "skipped", reason)
+            return self._result(case, TestStatus.SKIPPED, reason)
         result = self._writer().execute(request, cancel_event=cancel_event)
         return self._write_outcome(case, result)
 
     def _test_write_set_ip(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         params = self.write_parameters.get(case.test_id, {})
         ip = params.get("ip_address")
         mask = params.get("subnet_mask")
         if not ip or not mask:
             return self._result(
-                case, "skipped", "No IPv4 test values were supplied by the caller."
+                case, TestStatus.SKIPPED, "No IPv4 test values were supplied by the caller."
             )
         gateway = params.get("gateway", "")
         permanent = bool(params.get("permanent", False))
@@ -221,20 +222,20 @@ class WriteHandlersMixin:
             ),
         )
         if request is None:
-            return self._result(case, "skipped", reason)
+            return self._result(case, TestStatus.SKIPPED, reason)
         result = self._writer().execute(request, cancel_event=cancel_event)
         return self._write_outcome(case, result)
 
     def _test_write_reset(self, case, cancel_event) -> TestResult:
         ok, message = self._ensure_capture()
         if not ok:
-            return self._result(case, "failed", message)
+            return self._result(case, TestStatus.FAILED, message)
         params = self.write_parameters.get(case.test_id, {})
         mode = int(params.get("reset_mode", 8))
         if mode not in SUPPORTED_RESET_MODES:
             return self._result(
                 case,
-                "skipped",
+                TestStatus.SKIPPED,
                 f"Reset mode {mode} is not defined by the DCP reset-mode table.",
             )
         request, reason = self._prepare_guarded_write(
@@ -244,7 +245,7 @@ class WriteHandlersMixin:
             spec=reset_mode_spec(mode),
         )
         if request is None:
-            return self._result(case, "skipped", reason)
+            return self._result(case, TestStatus.SKIPPED, reason)
         writer = self._writer()
         result = writer.execute(request, cancel_event=cancel_event)
         if result.state == "acknowledged" and not cancel_event.is_set():

@@ -327,7 +327,7 @@ Offline tests never send frames to live equipment.
 
 ```
 src/dcpstudio/
-  __init__.py           application name, phase and installed version
+  __init__.py           application name and installed version
   constants.py          verified DCP values (no guesses)
   codec.py              pure encode/decode including Set, Signal and reset builders
   model.py              frames, blocks, devices, results, UTC helpers

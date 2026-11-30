@@ -8,6 +8,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-30
+
 ### Added
 
 - A **window icon** painted at run time (`gui/app.py::build_window_icon`) and
@@ -36,6 +38,19 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   (`passed` / `failed` / `skipped` / `inconclusive`) instead of a plain string.
   The report JSON is unchanged (a `StrEnum` serializes as its value); this
   closes the last plain-string outcome vocabulary.
+
+- The **mypy gate now covers the whole package** (59 modules, up from 12): the
+  pure modules, the non-GUI adapters (CLI, services, transport, test runner,
+  mock, inventory, reporting, presence, …) and the Qt GUI. The tab mixins keep
+  `attr-defined`/`arg-type` disabled (mixin-pattern false positives: they
+  reference `self.*` defined on `MainWindow`/siblings and pass `self` as a
+  widget parent); every other check runs on them.
+
+### Removed
+
+- The `PHASE` delivery-phase constant (`PHASE = 4`) is gone from
+  `dcpstudio.__init__`; the About box now shows the version and capabilities
+  only.
 
 ## [0.1.2] - 2026-11-21
 

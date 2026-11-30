@@ -173,18 +173,17 @@ uv run python tools/make_fixtures.py        # regenerate tests/fixtures/*
   inherits); `tests/test_testrunner_handlers.py` enforces both the ID→handler
   resolution and the namespace placement.
 - Operator-visible text (window title, header badge, report header) carries the
-  version and capability, not a delivery-phase number. `PHASE` is shown only in
-  the About box.
+  version and capability, not a delivery-phase number.
 
 ## Pitfalls
 
 - Do not commit without operator authorization; check `git status` and make
   backups before bulk edits.
-- `dist/` holds the 0.1.2 artifacts (rebuilt 2026-11-21); run `uv build` after
-  any source change before shipping. The wheel must contain `cli.py`,
-  `session.py` and both entry points. The version is read from the installed
-  distribution metadata, so `pyproject.toml` + `uv sync` is the only place to
-  bump it (`tests/test_version.py` asserts the two agree).
+- `dist/` holds the 0.1.3 artifacts; run `uv build` after any source change
+  before shipping. The wheel must contain `cli.py`, `session.py` and both entry
+  points. The version is read from the installed distribution metadata, so
+  `pyproject.toml` + `uv sync` is the only place to bump it
+  (`tests/test_version.py` asserts the two agree).
 - Windows/Npcap code paths cannot be executed on this Linux host; only the
   monkeypatched unit tests cover them.
 - Live read-only validation is possible without sudo on a dedicated lab NIC: a

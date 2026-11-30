@@ -1,7 +1,7 @@
 # DCP Studio — Architecture and Implementation Record
 
 Status: **Implemented, tested and consolidated** — capability phases 1–4 and
-architecture Programme phases 0–7 are complete (2026-11-19)
+architecture Programme phases 0–7 are complete (2026-11-30)
 Application: `dcpstudio` 0.1.2
 Scope of this build: **PROFINET DCP discovery, passive decoding, Get,
 LED Signal, per-operation-confirmed NameOfStation/IP Set, Full IP suite (`01/03`)
@@ -144,7 +144,7 @@ flowchart TB
 | Module | Responsibility |
 |---|---|
 | `constants.py` | Verified protocol constants and names; no guessed values |
-| `outcomes.py` | Typed outcome vocabulary (`RequestState`, `DiscoveryOutcome`, `Verification`, `PostCheckState`, `TransactionOutcome`, `ResponseVerdict`) and the single display-text table; serializes as the same strings as before |
+| `outcomes.py` | Typed outcome vocabulary (`RequestState`, `DiscoveryOutcome`, `Verification`, `PostCheckState`, `TransactionOutcome`, `ResponseVerdict`, `TestStatus`) and the single display-text table; serializes as the same strings as before |
 | `html_render.py` | One Qt-free escaping and table-markup path (`esc`, `cell`, `row`, `empty_row`, `li_items`, `joined`) shared by the report and every GUI summary |
 | `model.py` | `DcpFrame`, `DcpBlock`, `DeviceIdentity`, `TransactionRecord`, `DiscoveryResult`, `GetResult`, `WriteResult`, `TestResult`, UTC helpers |
 | `monitor.py` | Pure monitor vocabulary and diff: `MonitorConfig`, `MonitorCycle`, `MonitorRun`, `DeviceChange`, `diff_snapshots()`. Compares identities on the monitored fields only |
@@ -192,8 +192,7 @@ flowchart TB
 GUI, CLI and test runner obtain their service set from the same composition
 root, `session.build_services()`. The GUI supplies its long-lived router and
 keeps its own frame fan-out; the CLI and the runner let the root register the
-services on a new router. This replaced three copies of the same wiring (see
-[`docs/architecture.md`](docs/architecture.md) §5.3).
+services on a new router. This replaced three copies of the same wiring.
 
 - GUI thread never performs blocking I/O.
 - `DiscoveryWorker(QThread)` runs `DiscoveryService.discover`; cancellation is a
@@ -298,7 +297,7 @@ Post-phase consolidation (also complete):
 - Report JSON schema v2 (metadata = application/version only).
 - Ruff lint gate with explicit rule selection; `uv run ruff check src tests tools` clean.
 - Session state moved out of the window into `gui/controller.py`
-  (`SessionController`); `gui/main_window.py` is a ~380-line shell and the tab
+  (`SessionController`); `gui/main_window.py` is a ~520-line shell and the tab
   construction/slot handlers live in `gui/tabs/` mixins (including
   `gui/tabs/write_flow.py` for the Set/Reset flow). `WriteService.execute` is
   split into named phases and operation text is centralised in
@@ -330,8 +329,9 @@ procedure.
 - Get is sent once per user action. A timeout is reported as outcome unknown;
   devices that require longer SAM spacing or implement Get partially may need a
   longer timeout or per-selector investigation.
-- Get presets cover common selector sets; arbitrary Option/SubOption editing is
-  not exposed in the GUI.
+- Get presets cover common selector sets; arbitrary Option/SubOption selectors
+  are available through the codec, `dcp-cli get --selector` and the **Custom
+  selectors** field of the Device Details tab.
 - Set Name/IP and legacy `05/05` were acknowledged by one
   lab device; RTFS modes 2 and 8 were acknowledged, modes 1 and 4 were rejected
   with DCP block error `0x02`. Modes 3 and 9 are implemented but have not been

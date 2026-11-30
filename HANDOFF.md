@@ -1,7 +1,7 @@
 # Task Handoff
 
 Project: `dcp-studio` 0.1.2 (package `dcpstudio`, folder `ms-dcp-pyapp`).
-Last updated: 2026-11-19.
+Last updated: 2026-11-30.
 
 > All statements below are based on direct inspection of the files as they
 > exist on disk. Take a backup archive before bulk edits and do not commit
@@ -31,23 +31,12 @@ an isolated lab segment. No deferred work remains.
 
 ## Implemented changes
 
-Documentation-only pass on 2026-11-14; no source, dependency, wire-format or
-config change was made.
-
-- `PROMPT.md` — added §10 *Implemented in the delivered build* covering the
-  headless CLI, unguarded Signal, legacy FactoryReset, VLAN tagging,
-  ResponseDelayFactor, preferences, reports and quality gates.
-- `PLAN.md` — retitled *Architecture and Implementation Record*; updated the
-  status/scope, architecture diagram (`SignalService`), module map (`cli.py`,
-  `utils.py`, `services/signal.py`, `testrunner/cases.py`, `gui/app.py`,
-  `gui/workers.py`, `gui/confirmation.py`, `gui/presentation.py`, `gui/tabs/`),
-  threading, safety table, phase table and limitations.
-- `AGENTS.md` — refreshed verified facts: 329 tests / ~148 s, `cli.py` as a
-  consumer of `operations.py`, Signal exposed by the Device Details tab and
-  `dcp-cli signal`, `dist/` rebuilt 2026-11-21 (0.1.2).
-- `README.md` — removed historical wording, refreshed the project layout and
-  test-coverage list, corrected the “this phase” wording.
-- `HANDOFF.md` — replaced the historical session log with this handover.
+The build has been consolidated through a series of passes; the most recent
+source change (2026-11-30) typed `TestResult.status` as the `TestStatus`
+`StrEnum` in `outcomes.py`, closing the last plain-string outcome vocabulary.
+Earlier passes added the headless CLI, unguarded Signal, legacy FactoryReset,
+VLAN tagging, ResponseDelayFactor, preferences, reports and quality gates, and
+moved session state out of the window into `gui/controller.py`.
 
 Current capability summary (verified in the tree):
 
@@ -79,7 +68,8 @@ Current capability summary (verified in the tree):
 - Configurable, persisted post-check window (`AppConfig.post_check_window_s`,
   Reset-tab spin box, `--post-check-window`).
 - 22-case functional test catalogue (`env.*`, `parser.*`, `protocol.*`,
-  `validation.*`, `write.*`); at most one state-changing test per run.
+  `validation.*`, `write.*`); the device validation suite runs three
+  state-changing tests (Set Name, Set IP, Reset) against one declared DUT.
 - Eight-tab GUI and headless `dcp-cli` (`python -m dcpstudio COMMAND`) over the
   same services, operations catalogue and safety gate; CLI exit codes 0/1/2 with
   `--json` and `--report` output.
@@ -90,16 +80,13 @@ Current capability summary (verified in the tree):
 
 ## Decisions and rationale
 
-- The request was documentation-only: `PROMPT.md` and `PLAN.md` had to describe
-  the implemented build, and obsolete text had to be removed from `AGENTS.md`,
-  `HANDOFF.md`, `PLAN.md` and `README.md`.
-- Facts were re-verified against the tree before writing: 329 tests pass, the
+- Facts were re-verified against the tree before writing: 355 tests pass, the
   ruff gate is clean, PySide6 resolves to 6.12.0 and `dist/` was rebuilt on
   2026-11-21 (version 0.1.2).
 - Historical narrative (resolved review items, old coverage/refactor numbers,
   superseded phase labels) was removed rather than preserved as contradictory
   task state.
-- No new feature was added and no public interface was renamed.
+- No public interface was renamed without updating its callers and tests.
 
 Constraints a future agent must preserve:
 
@@ -119,7 +106,7 @@ Constraints a future agent must preserve:
 
 | Check | Command / procedure | Result |
 |---|---|---|
-| Full suite | `QT_QPA_PLATFORM=offscreen uv run pytest` | **PASS** — 329 passed in 148.10 s |
+| Full suite | `QT_QPA_PLATFORM=offscreen uv run pytest` | **PASS** — 355 passed |
 | Lint gate | `uv run ruff check src tests tools` | **PASS** — all checks passed |
 | Package artifact inspection | `.venv/bin/python -m zipfile -l dist/dcp_studio-0.1.2-py3-none-any.whl` | **PASS** — contains `dcpstudio/cli.py`, `gui/app.py`, `services/signal.py`, `entry_points.txt`. `uv build` was re-run on 2026-11-21 for version 0.1.2. |
 | Sensitive-data review | manual read of all changed documents | **PASS** — lab vendor/model/MAC/IP/station identifiers remain withheld; only the synthetic examples `02:00:00:00:00:11` and `192.168.20.x` appear. |
@@ -209,8 +196,7 @@ Required work: none.
 Optional improvements, in priority order:
 
 1. Resolve sub-option `0x09` against an authoritative source before naming it.
-2. Re-run `uv build` after any future source change; this documentation-only
-   pass did not change the package contents.
+2. Re-run `uv build` after any future source change.
 3. Re-run the isolated-lab procedure for any new device or vendor.
 
 ## How to resume

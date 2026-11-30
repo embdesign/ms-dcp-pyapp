@@ -32,6 +32,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   still listed but no longer answering is reported as missing instead of
   matching a plan row.
 
+- `TestResult.status` is now the `TestStatus` `StrEnum` in `outcomes.py`
+  (`passed` / `failed` / `skipped` / `inconclusive`) instead of a plain string.
+  The report JSON is unchanged (a `StrEnum` serializes as its value); this
+  closes the last plain-string outcome vocabulary.
+
 ## [0.1.2] - 2026-11-21
 
 ### Added

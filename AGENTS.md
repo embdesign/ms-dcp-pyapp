@@ -17,7 +17,7 @@ Read this before changing code. It records only facts verified in this tree.
 
 ```bash
 uv sync                                     # create .venv + dev group
-uv run pytest                               # full suite (offscreen Qt, 353 tests)
+uv run pytest                               # full suite (offscreen Qt, 355 tests)
 uv run pytest --cov=dcpstudio --cov-report=term-missing
 uv run ruff check src tests tools           # configured lint gate (clean)
 uv run mypy                                 # typed gate for the pure modules (clean)
@@ -66,7 +66,8 @@ uv run python tools/make_fixtures.py        # regenerate tests/fixtures/*
   transaction outcomes are the `StrEnum`s in `outcomes.py`, and their display
   text lives in the same module. Never assign a result-state string literal
   elsewhere; the JSON/report representation is the enum value. `TestResult.status`
-  is a separate test-verdict vocabulary.
+  is the `TestStatus` enum in the same module — a separate test-verdict
+  vocabulary, never a transaction/verification state.
 - **One HTML path.** Escaping and table markup live in `html_render.py`
   (`esc`, `cell`, `row`, `empty_row`, `li_items`, `joined`). `reporting.py` and
   every GUI module use it; do not call `html.escape` directly.
@@ -206,7 +207,7 @@ uv run python tools/make_fixtures.py        # regenerate tests/fixtures/*
   operations `discover` / `monitor` / `read_get` / `signal` / `execute_write` /
   `post_check`.
   The service workers in `gui/workers.py` are thin adapters over it.
-  `gui/main_window.py` is the window shell (~380 lines: widgets, menu, status
+  `gui/main_window.py` is the window shell (~520 lines: widgets, menu, status
   bar, tabs, session-state properties, the per-worker `*_running` predicates,
   `_service_log`, shutdown); its session-state names are explicit delegated
   properties over the controller (no `__getattr__` hooks) so the tab mixins keep

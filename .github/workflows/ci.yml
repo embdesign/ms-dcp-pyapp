@@ -25,7 +25,11 @@ concurrency:
 jobs:
   test:
     name: lint + types + tests (py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    # 22.04, not latest: pinned for reproducibility (ubuntu-latest drifts to a
+    # new LTS and silently changes Python/system libs) and to match the base the
+    # bundles are built on. It also ships the Qt/EGL runtime that ubuntu-latest
+    # (24.04) does not.
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
@@ -50,18 +54,8 @@ jobs:
       - name: Type check
         run: uv run mypy
 
-      # PySide6's Qt6 libraries link against EGL/GL/xkbcommon/fontconfig, which
-      # the ubuntu-latest image does not ship. Without them the GUI test modules
-      # fail to import even with QT_QPA_PLATFORM=offscreen (libEGL.so.1 missing).
-      - name: Install Qt system libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libegl1 libgl1 libgl1-mesa-dri libxkbcommon0 libxkbcommon-x11-0 \
-            libfontconfig1 libdbus-1-3 \
-            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
-            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 \
-            libxcb-xinerama0
+      - name: Install the Linux Qt runtime libraries
+        uses: ./.github/actions/install-qt-runtime
 
       - name: Test
         env:

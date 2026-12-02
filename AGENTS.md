@@ -34,6 +34,15 @@ uv run python tools/make_fixtures.py        # regenerate tests/fixtures/*
   `v*` tag. PyInstaller cannot cross-compile and the specs must stay in step with
   the entry points; `packaging/README.md` records the constraints.
 
+- **CI** (`.github/workflows/ci.yml`) runs ruff, mypy and the full suite on
+  **`ubuntu-22.04`**, pinned rather than `ubuntu-latest` (which drifts to a new
+  LTS and silently changes Python/system libs) and matching the bundle base. The
+  test job installs the Qt runtime via the reusable
+  `.github/actions/install-qt-runtime` action: PySide6's Qt6 libraries link
+  `libEGL.so.1`/`libGL.so.1` even with `QT_QPA_PLATFORM=offscreen`, and
+  `ubuntu-latest` (24.04) does not ship them, so the GUI test modules fail to
+  import without it.
+
 - `tests/conftest.py` already sets `QT_QPA_PLATFORM=offscreen` and redirects
   `XDG_CONFIG_HOME`/`APPDATA` to a temp dir. Do not write to the real profile
   in tests.

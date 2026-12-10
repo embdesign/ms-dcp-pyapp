@@ -8,6 +8,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- The **Local interfaces** table no longer sizes its columns from the cell
+  text. A NIC that lists several IPv6 addresses made the `IP addresses` column
+  hundreds of pixels wide, so the tab grew past the window and `Link`, `Type`
+  and `Ready` sat behind a horizontal scrollbar. The columns now keep fixed,
+  user-resizable widths, elide their text and carry the untruncated value as
+  the cell tooltip; the two top panes are a draggable splitter, so the
+  interface table and the Identify form can be given the width they need
+  without maximising the window.
+
 ## [0.1.3] - 2026-11-30
 
 ### Added

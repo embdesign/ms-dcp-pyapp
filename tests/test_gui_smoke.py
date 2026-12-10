@@ -9,9 +9,11 @@ from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication,
     QGroupBox,
+    QHeaderView,
     QLabel,
     QMessageBox,
     QScrollArea,
+    QSplitter,
     QTableWidget,
 )
 
@@ -118,6 +120,45 @@ def test_layout_menu_fits_the_window_to_small_screens():
         window.action_show_identify_filters.setChecked(True)
         window.action_show_tab_notices.setChecked(True)
         window.action_compact_spacing.setChecked(False)
+        window.close()
+        app.processEvents()
+
+
+def test_interface_table_elides_instead_of_widening_the_tab():
+    """A long address list must never size the columns past the pane.
+
+    The Local interfaces table used content-sized columns, so an interface
+    with several IPv6 addresses made the tab wider than the window and pushed
+    Link/Type/Ready behind a horizontal scrollbar. The columns now keep fixed
+    widths, the text elides and the full value stays in the cell tooltip.
+    """
+    app = _app()
+    window = MainWindow()
+    try:
+        table = window.interface_table
+        header = table.horizontalHeader()
+        assert header.sectionResizeMode(0) == QHeaderView.ResizeMode.Stretch
+        for column in range(1, header.count()):
+            assert header.sectionResizeMode(column) == QHeaderView.ResizeMode.Interactive
+        assert table.textElideMode() == Qt.TextElideMode.ElideRight
+        # The full values are recoverable from the tooltips.
+        for row, iface in enumerate(window.interfaces):
+            assert table.item(row, 2).toolTip() == iface.addresses_text
+            assert table.item(row, 1).toolTip() == (iface.mac or "—")
+        # A long cell text changes neither the column width nor the header.
+        width_before = table.columnWidth(2)
+        header_before = header.length()
+        table.item(0, 2).setText("fe80::1, " * 60)
+        app.processEvents()
+        assert table.columnWidth(2) == width_before
+        assert header.length() == header_before
+        # The two top panes are a draggable splitter, so the operator can
+        # reallocate width instead of maximising the whole window.
+        top = table.parentWidget().parentWidget()
+        assert isinstance(top, QSplitter)
+        assert top.orientation() == Qt.Orientation.Horizontal
+        assert top.count() == 2
+    finally:
         window.close()
         app.processEvents()
 

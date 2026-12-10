@@ -49,6 +49,12 @@ from ..workers import DiscoveryWorker, MonitorWorker
 from .common import DEVICE_COLUMNS, DEVICE_LAST_SEEN_COLUMN, banner
 from .common import table_item as _item
 
+# Default widths for the Local interfaces table, columns 1…5. Column 0
+# (Interface) stretches instead. These stay interactive and elide their text:
+# a content-sized ``IP addresses`` column (IPv6 lists) used to make the table
+# wider than any window and hid Link/Type/Ready behind a scrollbar.
+INTERFACE_COLUMN_WIDTHS = (150, 150, 80, 75, 100)
+
 
 class DiscoveryTabMixin:
     discovery_worker: DiscoveryWorker | None
@@ -85,10 +91,12 @@ class DiscoveryTabMixin:
 
         splitter = QSplitter(Qt.Orientation.Vertical)
 
-        top = QWidget()
-        top_layout = QHBoxLayout(top)
-        top_layout.setContentsMargins(0, 0, 0, 0)
-        top_layout.setSpacing(12)
+        # Horizontal splitter rather than a fixed 3:2 row: the divider stays
+        # draggable, so an operator on a small screen can give either the
+        # interface table or the Identify form the width it needs instead of
+        # maximising the whole window.
+        top = QSplitter(Qt.Orientation.Horizontal)
+        top.setChildrenCollapsible(False)
 
         iface_group = QGroupBox("1 · Local interfaces")
         iface_layout = QVBoxLayout(iface_group)
@@ -97,13 +105,17 @@ class DiscoveryTabMixin:
             ["Interface", "MAC", "IP addresses", "Link", "Type", "Ready"]
         )
         self._configure_table(self.interface_table, single=False)
-        self.interface_table.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeMode.Stretch
-        )
-        for column in range(1, 6):
-            self.interface_table.horizontalHeader().setSectionResizeMode(
-                column, QHeaderView.ResizeMode.ResizeToContents
+        interface_header = self.interface_table.horizontalHeader()
+        interface_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        interface_header.setMinimumSectionSize(40)
+        for column, width in enumerate(INTERFACE_COLUMN_WIDTHS, start=1):
+            interface_header.setSectionResizeMode(
+                column, QHeaderView.ResizeMode.Interactive
             )
+            self.interface_table.setColumnWidth(column, width)
+        # Fixed columns truncate with an ellipsis; the full value stays in the
+        # cell tooltip (see ``_refresh_interfaces``).
+        self.interface_table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.interface_table.itemSelectionChanged.connect(self._on_interface_selected)
         iface_layout.addWidget(self.interface_table, 1)
 
@@ -259,8 +271,11 @@ class DiscoveryTabMixin:
         discovery_scroll.setWidget(discovery_content)
         discovery_group_layout.addWidget(discovery_scroll, 1)
 
-        top_layout.addWidget(iface_group, 3)
-        top_layout.addWidget(discovery_group, 2)
+        top.addWidget(iface_group)
+        top.addWidget(discovery_group)
+        top.setStretchFactor(0, 3)
+        top.setStretchFactor(1, 2)
+        top.setSizes([620, 420])
 
         devices_group = QGroupBox("3 · Discovered devices (select exactly one target)")
         devices_layout = QVBoxLayout(devices_group)
@@ -336,15 +351,28 @@ class DiscoveryTabMixin:
             for iface in self.interfaces:
                 row = self.interface_table.rowCount()
                 self.interface_table.insertRow(row)
+                name_tip = iface.display_name
+                if iface.detail:
+                    name_tip = f"{name_tip}\n{iface.detail}"
+                mac_text = iface.mac or "—"
+                readiness_text = "mock" if iface.kind == "mock" else "check on select"
+                # Every cell is a fixed-width column; the tooltip keeps the
+                # untruncated value reachable without widening the window.
                 self.interface_table.setItem(
-                    row, 0, _item(iface.display_name, data=iface)
+                    row, 0, _item(iface.display_name, data=iface, tooltip=name_tip)
                 )
-                self.interface_table.setItem(row, 1, _item(iface.mac or "—", mono=True))
-                self.interface_table.setItem(row, 2, _item(iface.addresses_text, mono=True))
-                self.interface_table.setItem(row, 3, _item(iface.link_text))
-                self.interface_table.setItem(row, 4, _item(iface.kind))
                 self.interface_table.setItem(
-                    row, 5, _item("mock" if iface.kind == "mock" else "check on select")
+                    row, 1, _item(mac_text, mono=True, tooltip=mac_text)
+                )
+                self.interface_table.setItem(
+                    row, 2, _item(iface.addresses_text, mono=True, tooltip=iface.addresses_text)
+                )
+                self.interface_table.setItem(
+                    row, 3, _item(iface.link_text, tooltip=iface.link_text)
+                )
+                self.interface_table.setItem(row, 4, _item(iface.kind, tooltip=iface.kind))
+                self.interface_table.setItem(
+                    row, 5, _item(readiness_text, tooltip=readiness_text)
                 )
             target_id = self.current_interface.id if self.current_interface else None
             target_row = -1

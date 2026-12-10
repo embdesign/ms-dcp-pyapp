@@ -133,11 +133,24 @@ def display_addr_text(value: str | None) -> str:
     return display_addr(value)
 
 
-def table_item(text: str, *, mono: bool = False, data: object | None = None) -> QTableWidgetItem:
+def table_item(
+    text: str,
+    *,
+    mono: bool = False,
+    data: object | None = None,
+    tooltip: str | None = None,
+) -> QTableWidgetItem:
+    """Read-only table cell; ``tooltip`` carries the untruncated value.
+
+    A column with a fixed width elides its text, so the full value (a long
+    IPv6 or address list) must remain recoverable through the tooltip.
+    """
     item = QTableWidgetItem(text)
     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
     if mono:
         item.setFont(mono_font())
     if data is not None:
         item.setData(Qt.ItemDataRole.UserRole, data)
+    if tooltip:
+        item.setToolTip(tooltip)
     return item

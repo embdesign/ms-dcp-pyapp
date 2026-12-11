@@ -1,7 +1,7 @@
 # Task Handoff
 
-Project: `dcp-studio` 0.1.3 (package `dcpstudio`, folder `ms-dcp-pyapp`).
-Last updated: 2026-11-30.
+Project: `dcp-studio` 0.1.4 (package `dcpstudio`, folder `ms-dcp-pyapp`).
+Last updated: 2026-12-11.
 
 > All statements below are based on direct inspection of the files as they
 > exist on disk. Take a backup archive before bulk edits and do not commit
@@ -82,7 +82,7 @@ Current capability summary (verified in the tree):
 
 - Facts were re-verified against the tree before writing: 355 tests pass, the
   ruff gate is clean, PySide6 resolves to 6.12.0 and `dist/` was rebuilt for
-  0.1.3.
+  0.1.4.
 - Historical narrative (resolved review items, old coverage/refactor numbers,
   superseded phase labels) was removed rather than preserved as contradictory
   task state.
@@ -108,7 +108,7 @@ Constraints a future agent must preserve:
 |---|---|---|
 | Full suite | `QT_QPA_PLATFORM=offscreen uv run pytest` | **PASS** — 355 passed |
 | Lint gate | `uv run ruff check src tests tools` | **PASS** — all checks passed |
-| Package artifact inspection | `.venv/bin/python -m zipfile -l dist/dcp_studio-0.1.3-py3-none-any.whl` | **PASS** — contains `dcpstudio/cli.py`, `gui/app.py`, `services/signal.py`, `entry_points.txt` (0.1.3). |
+| Package artifact inspection | `.venv/bin/python -m zipfile -l dist/dcp_studio-0.1.4-py3-none-any.whl` | **PASS** — contains `dcpstudio/cli.py`, `gui/app.py`, `services/signal.py`, `entry_points.txt` (0.1.4). |
 | Sensitive-data review | manual read of all changed documents | **PASS** — lab vendor/model/MAC/IP/station identifiers remain withheld; only the synthetic examples `02:00:00:00:00:11` and `192.168.20.x` appear. |
 
 Not verified in this pass: Windows/Npcap, other vendors' devices, power-cycle

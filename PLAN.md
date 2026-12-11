@@ -2,7 +2,7 @@
 
 Status: **Implemented, tested and consolidated** — capability phases 1–4 and
 architecture Programme phases 0–7 are complete (2026-11-30)
-Application: `dcpstudio` 0.1.3
+Application: `dcpstudio` 0.1.4
 Scope of this build: **PROFINET DCP discovery, passive decoding, Get,
 LED Signal, per-operation-confirmed NameOfStation/IP Set, Full IP suite (`01/03`)
 and DHCP control (`03/ff`) Set, verified

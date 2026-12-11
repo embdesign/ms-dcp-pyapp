@@ -8,6 +8,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-11
+
 ### Fixed
 
 - The **Local interfaces** table no longer sizes its columns from the cell
